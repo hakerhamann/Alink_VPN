@@ -55,7 +55,7 @@ class AlinkPolicyTest {
         val config = ConfigGenerator(
             ProfileProvider { profile },
             GeneratorSettings(vpnMode = true, perAppEnabled = true, perAppBypass = false,
-                perAppPackages = plan.packages.toList(), dnsFinalOut = "direct"),
+                perAppPackages = plan.packages.toList(), dnsFinalOut = "direct", dnsQueryTimeout = "5s"),
             routing = RoutingInput(route, RuleSetCatalog(emptyList()), managedTraffic = plan),
         ).build(1)
         assertTrue(config.error.orEmpty(), config.ok)

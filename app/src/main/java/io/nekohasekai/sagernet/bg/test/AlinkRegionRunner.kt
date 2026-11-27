@@ -80,8 +80,8 @@ internal class AlinkRegionRunner(session: TestSession) : LatencySweep(session) {
                 )
             }
             return jsonObjectOf(
-                "version" to 1,
-                "categories" to JsonArray.of(jsonObjectOf("id" to "routing", "name" to "Routing")),
+                "version" to 1, "revision" to 1,
+                "categories" to JsonArray.of(jsonObjectOf("id" to "routing", "name" to "Routing", "icon" to "route")),
                 "checks" to JsonArray.of(check("ru", ruUrl, ruIp), check("global", globalUrl, globalIp)),
             ).toCompact()
         }

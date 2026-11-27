@@ -45,6 +45,7 @@ def main():
     parser.add_argument("--passfile", type=Path, required=True)
     parser.add_argument("--public-key", type=Path, required=True)
     parser.add_argument("--notes", type=Path, required=True)
+    parser.add_argument("--source", type=Path, help="Corresponding source archive for the Pages bundle")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("apks", type=Path, nargs="+")
     args = parser.parse_args()
@@ -82,6 +83,14 @@ def main():
         "schema": 1, "packageName": PACKAGE, "versionCode": version_code, "versionName": version_name,
         "minSdk": min_sdk, "assets": assets, "changelog": args.notes.read_text(),
     }
+    if args.source is not None:
+        if args.source.name != "ALink-VPN-sources.tar.gz":
+            raise ValueError("unexpected source archive filename")
+        with args.source.open("rb") as stream:
+            source_hash = hashlib.file_digest(stream, "sha256").hexdigest()
+        manifest["source"] = {
+            "name": args.source.name, "size": args.source.stat().st_size, "sha256": source_hash,
+        }
     payload = json.dumps(manifest, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
     signature = subprocess.check_output([
         "openssl", "dgst", "-sha256", "-sign", args.key, "-passin", key_password,

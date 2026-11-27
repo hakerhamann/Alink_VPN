@@ -1,20 +1,40 @@
-# Выпуск через GitHub Pages
+# Обновления ALink VPN через GitHub Pages
 
-Адрес канала приложения — `https://hakerhamann.github.io/Alink_VPN/alink-update.json`. GitHub Pages раздаёт установщики, контрольные суммы, подписанный манифест и исходники той же сборки. Исходный репозиторий может оставаться приватным. Тариф GitHub должен поддерживать публичную раздачу Pages из приватного репозитория.
+Приложение загружает список обновлений по адресу [alink-update.json](https://hakerhamann.github.io/Alink_VPN/alink-update.json). По этому адресу публикуются установщики, подписанный манифест, контрольные суммы и соответствующий архив исходников. Репозиторий `hakerhamann/Alink_VPN` остаётся приватным. Для такого канала тариф GitHub должен разрешать Pages для приватного репозитория.
 
-В настройках Pages выберите источник **GitHub Actions**. В секреты Actions перенесите ключи из хранилища владельца.
+## Включить канал
 
-| Имя | Содержимое |
-|---|---|
-| `SIGNING_KEYSTORE_B64` | Base64 зашифрованного PKCS#12 с алиасом `alink-vpn`. |
-| `SIGNING_STORE_PASSWORD` | Пароль PKCS#12. |
-| `SIGNING_KEY_PASSWORD` | Пароль записи ключа, если отличается от пароля PKCS#12. |
-| `ALINK_MANIFEST_KEY_B64` | Base64 зашифрованного EC PEM для подписи JSON. |
-| `ALINK_MANIFEST_PASSPHRASE` | Пароль EC PEM. |
-| `UPDATE_SIGNER_SHA256` | Открытая переменная Actions с SHA-256 сертификата приложения. |
+1. Добавьте workflow **Release to GitHub Pages** в основную ветку через предложенный pull request.
+2. В [настройках Pages](https://github.com/hakerhamann/Alink_VPN/settings/pages) выберите **Build and deployment → Source → GitHub Actions**.
+3. В [Actions](https://github.com/hakerhamann/Alink_VPN/actions/workflows/release.yml) запустите **Release to GitHub Pages** из основной ветки. Для версии 0.2.1 укажите `pages-bundle/v0.2.1` в поле `bundle_ref`.
+4. Проверьте, что манифест и ссылки на APK отвечают HTTP 200 по HTTPS. В приложении откройте «Проверить обновления». Android запросит разрешение на установку от ALink и подтверждение обновления.
 
-Увеличьте версию в `nb4a.properties`, обновите `CHANGELOG.md` и запустите **Release to GitHub Pages** из основной ветки. Workflow проверяет APK, создаёт подписанные метаданные и публикует комплект одним развёртыванием. Установщик последующих версий должен сохранять `ru.hamannhaker.alinkvpn` и тот же сертификат.
+Workflow проверяет подпись JSON закреплённым ключом и сверяет имя пакета, версию, архитектуру, размер, SHA-256 и сертификат каждого APK. APK и архив исходников публикуются одним развёртыванием. Ключи подписи остаются в локальном хранилище владельца.
 
-`alink-update.json` содержит Base64 полезной нагрузки и DER-подписи ECDSA P-256 с SHA-256. Полезная нагрузка содержит идентификатор пакета, versionCode, versionName, minSdk, список изменений и таблицу ABI с HTTPS-адресами, размерами и хешами APK. Клиент проверяет подпись через `release/manifest-public.b64`, проверяет APK, запрещает понижение версии и передаёт только подходящий пакет Android Package Installer. Android показывает запрос на установку из этого источника и подтверждение обновления.
+## Подготовить следующую версию
 
-Для приёмки соберите 0.1.0 и следующую версию с одинаковыми ключами, подключите тестовую подписку в 0.1.0, опубликуйте вторую сборку в тестовом HTTPS-канале и откройте **Проверить обновления**. Перед установкой проверьте обмен манифестом, затем проверьте сохранение профилей и настроек. Тестовый адрес можно временно задать в **Правила → Канал обновлений**.
+1. Обновите `nb4a.properties` и `CHANGELOG.md`. Код версии должен быть больше предыдущего. Соберите и подпишите APK для ARM64, ARMv7 и x86_64, используя тот же установочный ключ. См. [сборку и подпись](BUILD.md).
+2. Сформируйте архив исходников из того коммита, из которого собраны APK. Передайте его генератору манифеста вместе с готовыми APK.
+3. Загрузите файлы из проверенного каталога в отдельную приватную ветку `pages-bundle/vMAJOR.MINOR.PATCH`. Запустите workflow с этой веткой.
+
+Пример для подготовленных установщиков в `$bundle`. Переменная `revision` указывает на коммит сборки, `version` содержит номер версии, а пути к ключу манифеста и файлу его пароля передаются через переменные окружения.
+
+```sh
+scripts/source_archive.sh "$bundle/ALink-VPN-sources.tar.gz" "$revision"
+git show "$revision:CHANGELOG.md" > "$release_notes"
+python3 scripts/release_manifest.py \
+  --base-url https://hakerhamann.github.io/Alink_VPN \
+  --build-tools "$ANDROID_HOME/build-tools/36.0.0" \
+  --signer "$(cat release/apk-signer.sha256)" \
+  --key "$ALINK_MANIFEST_KEY_FILE" --passfile "$ALINK_MANIFEST_PASSPHRASE_FILE" \
+  --public-key release/manifest-public.b64 --notes "$release_notes" \
+  --source "$bundle/ALink-VPN-sources.tar.gz" \
+  --output "$bundle" "$bundle"/ALink-VPN-*.apk
+python3 scripts/verify_pages_bundle.py \
+  --bundle "$bundle" --output "$site" --version "$version" \
+  --base-url https://hakerhamann.github.io/Alink_VPN \
+  --build-tools "$ANDROID_HOME/build-tools/36.0.0" \
+  --signer-file release/apk-signer.sha256 --public-key release/manifest-public.b64
+```
+
+В `alink-update.json` хранятся полезная нагрузка и её подпись ECDSA P-256 с SHA-256. Приложение проверяет HTTPS, подпись манифеста, SHA-256 установщика, сертификат установленного приложения и код версии. Манифест совместим с 0.1.0 и 0.2.0. В 0.2.1 добавлена ручная проверка на главном экране. Автоматическая проверка работает по расписанию, если Android разрешил приложению показывать уведомления.

@@ -2,6 +2,11 @@ name: Release to GitHub Pages
 
 on:
   workflow_dispatch:
+    inputs:
+      bundle_ref:
+        description: Branch with the signed release bundle, e.g. pages-bundle/v0.2.1
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -11,62 +16,49 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build:
+  verify:
     if: github.ref_name == github.event.repository.default_branch
     runs-on: ubuntu-24.04
     env:
-      SIGNING_KEYSTORE_B64: ${{ secrets.SIGNING_KEYSTORE_B64 }}
-      SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
-      SIGNING_KEY_ALIAS: alink-vpn
-      SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
-      UPDATE_SIGNER_SHA256: ${{ vars.UPDATE_SIGNER_SHA256 }}
-      ALINK_UPDATE_URL: https://hakerhamann.github.io/Alink_VPN/alink-update.json
+      ALINK_PAGES_URL: https://hakerhamann.github.io/Alink_VPN
+      BUNDLE_REF: ${{ inputs.bundle_ref }}
     steps:
+      - name: Check release branch name
+        id: release
+        run: |
+          if [[ ! "$BUNDLE_REF" =~ ^pages-bundle/v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+            echo 'Expected pages-bundle/vMAJOR.MINOR.PATCH' >&2
+            exit 1
+          fi
+          echo "version=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: refs/heads/${{ inputs.bundle_ref }}
+          path: bundle
+          persist-credentials: false
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: temurin
           java-version: '17'
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
-        with:
-          go-version: '1.27.4'
-          cache: false
-      - uses: gradle/actions/setup-gradle@7ca78c16c887dc6c5f36fd6d0cb0f5c23d940e69 # v6
-      - name: Install Android SDK
-        run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358'
-      - name: Build, test and sign APKs
-        run: |
-          test -n "$SIGNING_KEYSTORE_B64"
-          test -n "$SIGNING_STORE_PASSWORD"
-          test -n "$UPDATE_SIGNER_SHA256"
-          scripts/build-core.sh
-          ./gradlew :app:testOssReleaseUnitTest :app:assembleOssRelease
-      - name: Prepare signed manifest and corresponding source
+      - name: Install Android Build Tools
+        run: sdkmanager 'build-tools;36.0.0'
+      - name: Verify signed bundle
         env:
-          ALINK_MANIFEST_KEY_B64: ${{ secrets.ALINK_MANIFEST_KEY_B64 }}
-          ALINK_MANIFEST_PASSPHRASE: ${{ secrets.ALINK_MANIFEST_PASSPHRASE }}
+          RELEASE_VERSION: ${{ steps.release.outputs.version }}
         run: |
-          set -euo pipefail
-          umask 077
-          directory="$(mktemp -d)"
-          trap 'rm -rf "$directory"' EXIT
-          printf '%s' "$ALINK_MANIFEST_KEY_B64" | base64 --decode > "$directory/key.pem"
-          printf '%s' "$ALINK_MANIFEST_PASSPHRASE" > "$directory/pass"
-          mkdir -p site
-          cp app/build/outputs/apk/oss/release/ALink-VPN-*.apk site/
-          scripts/release_manifest.py --base-url "${ALINK_UPDATE_URL%/alink-update.json}" \
-            --build-tools "$ANDROID_HOME/build-tools/36.0.0" --signer "$UPDATE_SIGNER_SHA256" \
-            --key "$directory/key.pem" --passfile "$directory/pass" --public-key release/manifest-public.b64 \
-            --notes CHANGELOG.md --output site site/*.apk
-          scripts/source_archive.sh "site/ALink-VPN-sources.tar.gz"
-          cp LICENSE AUTHORS CHANGELOG.md third-party/NOTICE.md third-party/SQLCipher-LICENSE site/
-          touch site/.nojekyll
+          python3 scripts/verify_pages_bundle.py --bundle bundle --output site \
+            --version "$RELEASE_VERSION" --base-url "$ALINK_PAGES_URL" \
+            --signer-file release/apk-signer.sha256 --public-key release/manifest-public.b64 \
+            --build-tools "$ANDROID_HOME/build-tools/36.0.0"
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5
         with:
           path: site
 
   publish:
-    needs: build
+    needs: verify
     runs-on: ubuntu-24.04
     permissions:
       pages: write

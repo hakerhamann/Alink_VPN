@@ -5,10 +5,12 @@
 ```sh
 sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358'
 scripts/build-core.sh
-./gradlew :app:testOssReleaseUnitTest :app:assembleOssRelease
+nkmr_minify=0 ./gradlew :app:testOssReleaseUnitTest :app:assembleOssRelease
 ```
 
 `nb4a.properties` закрепляет коммит ThroneCore. `scripts/build-core.sh` собирает JNI для трёх ABI и схему sing-box штатными скриптами Throne. Можно передать чистый checkout закреплённого коммита через `ALINK_THRONE_DIR`. Go использует контрольные суммы модулей. Gradle Wrapper сверяет SHA-256 дистрибутива.
+
+Для проверочной сборки 0.1.0 минификация отключена из-за долгой оптимизации R8 на облачном хосте. Lint Vital и подпись APK проверяются в обоих режимах.
 
 Итоги сборки находятся в `app/build/outputs/apk/oss/release`. При отсутствии настроенного ключа Gradle формирует unsigned APK. Для приёмки подписывайте установщики тем же постоянным ключом, который будет использоваться для будущих обновлений.
 

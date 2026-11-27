@@ -60,7 +60,7 @@ class NativeInterface : PlatformInterface {
         return service.openTun(options)
     }
 
-    override fun useProcFS(): Boolean = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q
+    override fun useProcFS(): Boolean = false
 
     override fun findConnectionOwner(
         ipProtocol: Int,
@@ -69,14 +69,17 @@ class NativeInterface : PlatformInterface {
         destinationAddress: String,
         destinationPort: Int,
     ): ConnectionOwner {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-            error("android: connection owner lookup requires API 29")
+        val uid = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            LegacySocketOwners.find(
+                ipProtocol, sourceAddress, sourcePort, destinationAddress, destinationPort,
+            ) ?: Process.INVALID_UID
+        } else {
+            SagerNet.connectivity.getConnectionOwnerUid(
+                ipProtocol,
+                InetSocketAddress(sourceAddress, sourcePort),
+                InetSocketAddress(destinationAddress, destinationPort),
+            )
         }
-        val uid = SagerNet.connectivity.getConnectionOwnerUid(
-            ipProtocol,
-            InetSocketAddress(sourceAddress, sourcePort),
-            InetSocketAddress(destinationAddress, destinationPort),
-        )
         if (uid == Process.INVALID_UID) error("android: connection owner not found")
         return ConnectionOwner().apply {
             userId = uid

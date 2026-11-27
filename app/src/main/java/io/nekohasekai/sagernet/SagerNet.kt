@@ -18,21 +18,18 @@ import android.os.UserManager
 import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
 import androidx.core.content.getSystemService
-import io.nekohasekai.sagernet.appwidget.Widgets
 import io.nekohasekai.sagernet.bg.CoreRuntime
 import io.nekohasekai.sagernet.bg.SagerConnection
 import io.nekohasekai.sagernet.bg.VpnAuthRuntime
 import io.nekohasekai.sagernet.bg.autoselector.AutoSelectorRuntime
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.SettingsMapper
-import io.nekohasekai.sagernet.group.RemoteRouteUpdater
 import io.nekohasekai.sagernet.group.SubscriptionScheduler
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.broadcastReceiver
 import io.nekohasekai.sagernet.ktx.isOss
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
-import io.nekohasekai.sagernet.scan.ScannerStartup
-import io.nekohasekai.sagernet.ui.MainActivity
+import io.nekohasekai.sagernet.alink.AlinkActivity
 import io.nekohasekai.sagernet.update.UpdateManager
 import io.nekohasekai.sagernet.utils.*
 import kotlinx.coroutines.DEBUG_PROPERTY_NAME
@@ -46,7 +43,7 @@ class SagerNet : Application(),
     WorkConfiguration.Provider {
 
     override fun attachBaseContext(base: Context) {
-        super.attachBaseContext(base)
+        super.attachBaseContext(AppLocale.russianContext(base))
 
         application = this
     }
@@ -63,10 +60,7 @@ class SagerNet : Application(),
         if (isMainProcess || isBgProcess) {
             SettingsMapper.installOutboundHooks()
             if (isBgProcess) {
-                // The tile, shortcuts, widgets and the boot receiver start the foreground service from here.
                 updateNotificationChannels()
-                // A new :bg process means no service runs: heal widgets left "Connected" by a killed one.
-                Widgets.push(this)
                 // The core (and its JNI library) is loaded in the :bg process only.
                 CoreRuntime.setup(this)
                 AutoSelectorRuntime.install()
@@ -99,7 +93,7 @@ class SagerNet : Application(),
                 IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED),
                 ContextCompat.RECEIVER_NOT_EXPORTED,
             )
-            AppLocale.applyStored()
+            AppLocale.useRussian(this)
             UpdateManager.onAppStart(this)
             runOnDefaultDispatcher {
                 DefaultNetworkListener.start(this) {
@@ -110,10 +104,7 @@ class SagerNet : Application(),
             }
             // The icon pack of the removed custom icon feature; a no-op once it is gone.
             runOnDefaultDispatcher { File(filesDir, "custom_icon").deleteRecursively() }
-            RemoteRouteUpdater.schedule()
             SubscriptionScheduler.schedule()
-            ScannerStartup.start()
-            Widgets.watchSelection(this)
         }
 
         if (BuildConfig.DEBUG) {
@@ -157,7 +148,7 @@ class SagerNet : Application(),
                     it,
                     0,
                     Intent(
-                        application, MainActivity::class.java
+                        application, AlinkActivity::class.java
                     ).setFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0
                 )

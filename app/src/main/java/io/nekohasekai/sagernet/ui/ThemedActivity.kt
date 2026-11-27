@@ -31,6 +31,7 @@ abstract class ThemedActivity : AppCompatActivity {
     var themeResId = 0
     var uiMode = 0
     open val isDialog = false
+    protected open val alinkDialog = false
 
     /** Dark status bar icons (a light toolbar colour). */
     var lightStatusBar = false
@@ -43,10 +44,10 @@ abstract class ThemedActivity : AppCompatActivity {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        if (!isDialog) {
-            Theme.apply(this)
-        } else {
-            Theme.applyDialog(this)
+        when {
+            alinkDialog -> setTheme(R.style.Theme_Alink_Dialog)
+            isDialog -> Theme.applyDialog(this)
+            else -> Theme.apply(this)
         }
         if (!isDialog) enableEdgeToEdge(statusBarStyle(), navigationBarStyle())
 

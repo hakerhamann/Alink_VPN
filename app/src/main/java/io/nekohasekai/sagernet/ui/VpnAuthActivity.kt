@@ -57,6 +57,7 @@ class VpnAuthActivity : ThemedActivity(), SagerConnection.Callback {
     private class Input(val key: String, val read: () -> String)
 
     override val isDialog = true
+    override val alinkDialog = true
 
     private lateinit var binding: LayoutVpnAuthBinding
     private val connection = SagerConnection(SagerConnection.CONNECTION_ID_VPN_AUTH, true)

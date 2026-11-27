@@ -34,6 +34,7 @@ class UpdateActivity : ThemedActivity() {
     }
 
     override val isDialog = true
+    override val alinkDialog = true
 
     private lateinit var binding: LayoutUpdateBinding
     private var awaitingPermission: UpdateChecker.Offer? = null

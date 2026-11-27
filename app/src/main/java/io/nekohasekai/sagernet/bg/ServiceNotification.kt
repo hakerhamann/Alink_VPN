@@ -13,18 +13,15 @@ import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import io.nekohasekai.sagernet.Action
-import io.nekohasekai.sagernet.Key
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.aidl.SpeedDisplayData
 import io.nekohasekai.sagernet.database.DataStore
-import io.nekohasekai.sagernet.database.ProfileOrder
 import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.database.SagerDatabase
 import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.ktx.getColorAttr
 import io.nekohasekai.sagernet.ktx.runOnMainDispatcher
-import io.nekohasekai.sagernet.ui.SwitchActivity
 import io.nekohasekai.sagernet.utils.Theme
 import io.throneproj.mobile.Mobile
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -61,8 +58,7 @@ class ServiceNotification(
         private val ACTION_ORDER = listOf(ACTION_STOP, ACTION_PREVIOUS, ACTION_NEXT, ACTION_SWITCH, ACTION_RESET)
 
         fun notificationActions(): List<String> {
-            val stored = DataStore.configurationStore.getStringList(Key.NOTIFICATION_ACTIONS) ?: return DEFAULT_ACTIONS
-            return ACTION_ORDER.filter { it in stored }.take(MAX_ACTIONS)
+            return listOf(ACTION_STOP)
         }
 
         fun genTitle(ent: ProxyEntity): String {
@@ -180,7 +176,7 @@ class ServiceNotification(
         .setContentTitle(title)
         .setOnlyAlertOnce(true)
         .setContentIntent(SagerNet.configureIntent(service))
-        .setSmallIcon(R.drawable.ic_throne_tile)
+        .setSmallIcon(R.drawable.ic_alink_signal)
         .setCategory(NotificationCompat.CATEGORY_SERVICE)
         .setPriority(if (visible) NotificationCompat.PRIORITY_LOW else NotificationCompat.PRIORITY_MIN)
 
@@ -210,48 +206,9 @@ class ServiceNotification(
 
     private suspend fun updateActions() {
         service as Context
-        val actions = notificationActions()
-        val profileId = service.data.proxy?.profile?.id ?: DataStore.selectedProxy
-        val canCycle = (ACTION_NEXT in actions || ACTION_PREVIOUS in actions) && ProfileOrder.canCycle(profileId)
         useBuilder {
             it.clearActions()
-            for (action in actions) when (action) {
-                ACTION_STOP -> it.addAction(
-                    broadcastAction(R.drawable.ic_notification_stop, service.getText(R.string.stop), Action.CLOSE, 1)
-                )
-
-                ACTION_PREVIOUS -> if (canCycle) it.addAction(
-                    broadcastAction(
-                        R.drawable.ic_notification_previous, service.getText(R.string.notification_previous),
-                        Action.SWITCH_PREVIOUS, 2,
-                    )
-                )
-
-                ACTION_NEXT -> if (canCycle) it.addAction(
-                    broadcastAction(
-                        R.drawable.ic_notification_next, service.getText(R.string.notification_next),
-                        Action.SWITCH_NEXT, 3,
-                    )
-                )
-
-                ACTION_SWITCH -> it.addAction(
-                    NotificationCompat.Action.Builder(
-                        R.drawable.ic_notification_switch, service.getText(R.string.notification_switch),
-                        PendingIntent.getActivity(
-                            service, 4,
-                            Intent(service, SwitchActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                            flags,
-                        )
-                    ).setShowsUserInterface(true).build()
-                )
-
-                ACTION_RESET -> it.addAction(
-                    broadcastAction(
-                        R.drawable.ic_notification_reset, service.getText(R.string.reset_connections),
-                        Action.RESET_UPSTREAM_CONNECTIONS, 5,
-                    )
-                )
-            }
+            it.addAction(broadcastAction(R.drawable.ic_notification_stop, service.getText(R.string.stop), Action.CLOSE, 1))
         }
     }
 

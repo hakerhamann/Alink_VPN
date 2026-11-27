@@ -10,7 +10,6 @@ import android.content.IntentFilter
 import android.net.VpnService
 import android.os.Build.VERSION.SDK_INT
 import android.os.Bundle
-import android.view.ContextThemeWrapper
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.appcompat.app.AppCompatActivity
@@ -22,7 +21,6 @@ import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.broadcastReceiver
-import io.nekohasekai.sagernet.utils.Theme
 
 class VpnRequestActivity : AppCompatActivity() {
     private var receiver: BroadcastReceiver? = null
@@ -52,9 +50,9 @@ class VpnRequestActivity : AppCompatActivity() {
         try {
             connect.launch(null)
         } catch (_: ActivityNotFoundException) {
-            showConsentUnavailable(ContextThemeWrapper(this, Theme.getTheme())) { finish() }
+            showConsentUnavailable(this) { finish() }
         } catch (_: SecurityException) {
-            showConsentUnavailable(ContextThemeWrapper(this, Theme.getTheme())) { finish() }
+            showConsentUnavailable(this) { finish() }
         }
     }
 
@@ -93,21 +91,11 @@ class VpnRequestActivity : AppCompatActivity() {
 
     companion object {
 
-        /**
-         * Some TV, AOSP and vendor builds ship without VpnDialogs, so the consent screen cannot open. The app op can
-         * still be granted over adb (VpnService.prepare then returns null), or the proxy mode used instead.
-         */
         fun showConsentUnavailable(context: Context, onDismiss: () -> Unit = {}) {
-            val command = "adb shell appops set ${context.packageName} ACTIVATE_VPN allow"
-            MaterialAlertDialogBuilder(context)
-                .setTitle(R.string.vpn_dialog_missing_title)
-                .setMessage(context.getString(R.string.vpn_dialog_missing_message, context.packageName))
-                .setPositiveButton(R.string.vpn_dialog_use_proxy) { _, _ ->
-                    DataStore.serviceMode = Key.MODE_PROXY
-                    SagerNet.startService()
-                }
-                .setNeutralButton(R.string.vpn_dialog_copy_command) { _, _ -> SagerNet.trySetPrimaryClip(command) }
-                .setNegativeButton(android.R.string.cancel, null)
+            MaterialAlertDialogBuilder(context, R.style.Theme_Alink_Dialog)
+                .setTitle(R.string.alink_tunnel_title)
+                .setMessage(R.string.alink_vpn_denied)
+                .setPositiveButton(android.R.string.ok, null)
                 .setOnDismissListener { onDismiss() }
                 .show()
         }

@@ -7,7 +7,7 @@ import androidx.annotation.StringRes
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import io.nekohasekai.sagernet.R
-import io.nekohasekai.sagernet.ui.MainActivity
+import io.nekohasekai.sagernet.alink.AlinkActivity
 
 /** The warnings the service posts next to its own notification (channel [CHANNEL_WARNINGS]). */
 object PlatformNotifications {
@@ -35,7 +35,7 @@ object PlatformNotifications {
 
     fun cancelAlwaysOnNoProfile(context: Context) = cancel(context, ID_ALWAYS_ON)
 
-    private fun mainIntent(context: Context) = Intent(context, MainActivity::class.java)
+    private fun mainIntent(context: Context) = Intent(context, AlinkActivity::class.java)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
 
     private fun post(context: Context, id: Int, @StringRes title: Int, @StringRes text: Int, intent: Intent) {

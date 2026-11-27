@@ -16,6 +16,7 @@ import io.nekohasekai.sagernet.outbound.json.JsonArray
 import io.nekohasekai.sagernet.outbound.json.jsonObjectOf
 import io.nekohasekai.sagernet.outbound.types.AutoSelector
 import io.nekohasekai.sagernet.outbound.types.Custom
+import io.nekohasekai.sagernet.route.AlinkRouting
 import io.nekohasekai.sagernet.route.RouteDns
 import io.nekohasekai.sagernet.route.RouteProfile
 import io.throneproj.mobile.Mobile
@@ -195,12 +196,10 @@ object SettingsMapper {
 
         private fun load(gid: Long): SelectorGroup? {
             val group = (if (gid > 0) SagerDatabase.groupDao.getById(gid) else null) ?: return null
-            val excluded = DataStore.configurationStore.getStringList("alink_excluded", emptyList()).toHashSet()
             val members = SagerDatabase.proxyDao.getByGroup(gid).filter {
-                it.id.toString() !in excluded && io.nekohasekai.sagernet.route.AlinkRouting.canTunnel(it.outbound)
+                AlinkRouting.canTunnel(it.outbound)
             }.map {
-                val quality = io.nekohasekai.sagernet.bg.test.AlinkRegionRunner.quality(it.id)
-                SelectorMember(it.id, it.outbound, it.latency, it.latencyAt, it.testCountry.orEmpty(), quality)
+                SelectorMember(it.id, it.outbound, it.latency, it.latencyAt, it.testCountry.orEmpty())
             }
             return SelectorGroup(group.id, group.name, -1L, -1L, null, null, members)
         }

@@ -1,7 +1,6 @@
 package io.nekohasekai.sagernet.bg.autoselector
 
 import io.nekohasekai.sagernet.bg.test.TestEngine
-import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.GroupSort
 import io.nekohasekai.sagernet.database.ProfileManager
 import io.nekohasekai.sagernet.database.ProxyEntity
@@ -186,12 +185,7 @@ object AutoSelectorProfiles {
                 startEarly?.invoke()
             }
             sweep.checkQuorum()
-            if (id == DataStore.alinkSelector) {
-                TestEngine.queueRegionalTests(sweep.needed)
-                TestEngine.queueUrlTests(sweep.needed, sweep::onResult, DataStore.alinkGlobalProbe)
-            } else {
-                TestEngine.queueUrlTests(sweep.needed, sweep::onResult)
-            }
+            TestEngine.queueUrlTests(sweep.needed, sweep::onResult, sweep.selector.testURL)
             // An early start the sweep's end overtook is moot: the full ranking is ready now.
             val started = sweep.end()
             if (started) early.join() else early.cancel()
@@ -234,7 +228,7 @@ object AutoSelectorProfiles {
      * twice (a failure, then its Connect OK verdict), and may still run after [end].
      */
     private class Sweep(
-        private val selector: AutoSelector,
+        val selector: AutoSelector,
         val needed: List<Long>,
         private val workingBefore: Int,
         /** 0 = never start early. */

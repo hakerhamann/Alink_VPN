@@ -12,6 +12,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 internal object AlinkProfiles {
+    const val PROBE_URL = "https://www.gstatic.com/generate_204"
     private val selection = Mutex()
 
     fun candidates(): List<ProxyEntity> = GroupRepo.all().filterNot { it.archive }
@@ -25,14 +26,26 @@ internal object AlinkProfiles {
         val groups = candidates.map { it.groupId }.distinct()
         val row = ProfileManager.getProfile(DataStore.alinkSelector)
         val saved = row?.outbound as? AutoSelector
-        val selector = saved ?: AutoSelector().apply {
-            name = app.getString(R.string.alink_auto)
-            passive = true
-            buildLimit = 4
-            expected = 2
-            toleranceMs = 150
+        val selector = saved ?: AutoSelector()
+        if (selector.testURL != PROBE_URL) {
+            if (saved != null) groups.forEach {
+                ProfileManager.clearGroupTestResults(it, listOf(ProfileManager.ResultKind.LATENCY))
+            }
+            selector.pool.clear()
+            selector.poolRankedAt = 0
         }
-        selector.testURL = DataStore.alinkGlobalProbe
+        selector.name = app.getString(R.string.alink_auto_route)
+        selector.testURL = PROBE_URL
+        selector.connectivityURL = ""
+        selector.passive = true
+        selector.buildLimit = 6
+        selector.expected = 2
+        selector.toleranceMs = 70
+        selector.strategy = AutoSelector.STRATEGY_LATENCY
+        selector.pinnedID = -1
+        selector.balance = false
+        selector.countryFilter = ""
+        selector.nameFilter = ""
         if (selector.gids != groups) {
             selector.gids = groups.toMutableList()
             selector.poolRankedAt = 0

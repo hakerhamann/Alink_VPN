@@ -77,11 +77,13 @@ object CoreConfigs {
         profile: ProxyEntity,
         deferRuleSets: Boolean = false,
         ports: PortLease? = null,
-        route: RouteProfile = AlinkRouting.profile(profile.outbound),
+        plan: io.nekohasekai.sagernet.route.AlinkTrafficPlan = AlinkRouting.trafficPlan(),
+        route: RouteProfile = AlinkRouting.profile(profile.outbound, plan),
     ): GeneratedConfig {
         require(AlinkRouting.canTunnel(profile.outbound)) { app.getString(R.string.alink_policy_profile_invalid) }
         val groupName = group(profile.groupId)?.name.orEmpty()
-        val routing = SettingsMapper.routingInput(route)
+        require(plan.canStart) { app.getString(R.string.alink_no_target_apps) }
+        val routing = SettingsMapper.routingInput(route, plan)
         val dns = routing.profile?.activeDns()
         val settings = SettingsMapper.generatorSettings(dns).copy(
             deferRuleSets = deferRuleSets,
@@ -89,7 +91,11 @@ object CoreConfigs {
             ipv6Enabled = true,
             bypassLan = false,
             enableTunRouting = false,
-            perAppEnabled = false,
+            perAppEnabled = plan.restricted,
+            perAppBypass = false,
+            perAppPackages = plan.packages.toList(),
+            dnsReverseMapping = false,
+            trafficStats = true,
             httpProxyEnabled = false,
             customInboundJson = "",
             inboundAddress = "127.0.0.1",

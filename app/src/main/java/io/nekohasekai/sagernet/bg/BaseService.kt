@@ -249,7 +249,7 @@ class BaseService {
             try {
                 return runBlocking {
                     urlTestCurrent(
-                        proxy.box, proxy.core, DataStore.testUrl, DataStore.urlTestTimeoutMs,
+                        proxy.box, proxy.core, io.nekohasekai.sagernet.ui.AlinkProfiles.PROBE_URL, 6500,
                         exitsThroughVpn(proxy.profile),
                     )
                 }

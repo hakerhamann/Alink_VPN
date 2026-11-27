@@ -36,11 +36,15 @@ object SettingsMapper {
      * [profile] (by default that of current_route_id, the first profile when it is gone), the rule-set list, the
      * tracked groups of auto-selectors and, in :bg, the core's member check.
      */
-    fun routingInput(profile: RouteProfile = RouteManager.current()): RoutingInput = RoutingInput(
+    fun routingInput(
+        profile: RouteProfile = RouteManager.current(),
+        managedTraffic: io.nekohasekai.sagernet.route.AlinkTrafficPlan? = null,
+    ): RoutingInput = RoutingInput(
         profile,
         RouteManager.catalog(),
         selectorStore(),
         if (SagerNet.application.isBgProcess) CoreMemberCheck else null,
+        managedTraffic,
     )
 
     /** GroupsRepo / ProfilesRepo for the auto-selector plan; each group is read once per store. */

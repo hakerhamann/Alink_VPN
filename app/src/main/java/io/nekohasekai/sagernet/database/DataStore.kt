@@ -41,6 +41,9 @@ object DataStore : OnPreferenceDataStoreChangeListener {
 
     var selectedProxy by configurationStore.long(Key.PROFILE_ID)
     var alinkSelector by configurationStore.long("alink_selector")
+    var alinkTrafficMode by configurationStore.string("alink_traffic_mode") { "FULL" }
+    var alinkAllowlist by configurationStore.string("alink_allowlist")
+    var alinkManualPackages by configurationStore.stringList("alink_manual_packages")
     var alinkAutomatic by configurationStore.boolean("alink_automatic") { true }
     var alinkConnectedSince by configurationStore.long("alink_connected_since")
     var alinkRuProbe by configurationStore.string("alink_ru_probe") { "https://api.ipify.org/" }

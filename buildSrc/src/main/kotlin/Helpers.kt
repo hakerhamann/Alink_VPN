@@ -156,7 +156,7 @@ fun Project.setupApp() {
             buildConfigField("boolean", "PREVIEW", preview.toString())
             buildConfigField("String", "UPDATE_SIGNER_SHA256", "\"${updateSignerPin()}\"")
             val channelUrl = buildOption("alink.updateUrl", "ALINK_UPDATE_URL")
-                ?: "https://hakerhamann.github.io/Alink_VPN/alink-update.json"
+                ?: ""
             if (channelUrl.isNotEmpty()) {
                 val uri = java.net.URI(channelUrl)
                 require(uri.scheme == "https" && uri.host != null && uri.userInfo == null && uri.fragment == null) {

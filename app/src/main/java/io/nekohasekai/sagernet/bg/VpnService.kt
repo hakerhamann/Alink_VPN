@@ -57,6 +57,18 @@ class VpnService : BaseVpnService(),
             .addRoute("0.0.0.0", 0)
             .addRoute("::", 0)
             .addDnsServer(PRIVATE_VLAN4_ROUTER)
+        val plan = io.nekohasekai.sagernet.route.AlinkRouting.trafficPlan()
+        if (plan.restricted) {
+            val added = plan.packages.count {
+                try {
+                    guard.addAllowedApplication(it)
+                    true
+                } catch (_: PackageManager.NameNotFoundException) {
+                    false
+                }
+            }
+            if (added == 0) guard.addAllowedApplication(packageName)
+        }
         updateUnderlyingNetwork(guard)
         conn = guard.establish() ?: throw NullConnectionException()
     }
@@ -162,7 +174,7 @@ class VpnService : BaseVpnService(),
                 }
             }
             // None of the chosen apps is installed: an empty allow list would capture every app instead of none.
-            if (added == 0 || keepSelf) builder.addAllowedApplication(packageName)
+            if (added == 0) builder.addAllowedApplication(packageName)
         }
         val excludePackage = options.getExcludePackage()
         if (excludePackage.hasNext()) {

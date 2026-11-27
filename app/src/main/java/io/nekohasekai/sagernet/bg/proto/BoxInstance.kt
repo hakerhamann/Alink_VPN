@@ -59,9 +59,10 @@ abstract class BoxInstance(
         }
         // A custom full config keeps its own rule-sets as written.
         if (isCustomFullConfig()) deferRuleSets = false
-        val route = io.nekohasekai.sagernet.route.AlinkRouting.profile(profile.outbound)
+        val plan = io.nekohasekai.sagernet.route.AlinkRouting.trafficPlan()
+        val route = io.nekohasekai.sagernet.route.AlinkRouting.profile(profile.outbound, plan)
         routeId = if (isCustomFullConfig()) 0L else route.id
-        config = CoreConfigs.buildMain(profile, deferRuleSets, ports, route)
+        config = CoreConfigs.buildMain(profile, deferRuleSets, ports, plan, route)
     }
 
     protected open suspend fun loadConfig() {

@@ -1,5 +1,6 @@
 package io.nekohasekai.sagernet.alink
 
+import android.animation.ValueAnimator
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Canvas
@@ -100,6 +101,54 @@ internal class AlinkOrbit(context: Context) : View(context) {
             invalidate()
         }
 
+    var moving = false
+        set(value) {
+            field = value
+            updateAnimation()
+        }
+
+    private var phase = 0f
+    private var motion: ValueAnimator? = null
+
+    private fun updateAnimation() {
+        val active = moving && isAttachedToWindow && windowVisibility == VISIBLE &&
+            ValueAnimator.areAnimatorsEnabled()
+        if (active && motion == null) {
+            motion = ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = 4200L
+                repeatCount = ValueAnimator.INFINITE
+                interpolator = android.view.animation.LinearInterpolator()
+                addUpdateListener {
+                    phase = it.animatedValue as Float
+                    invalidate()
+                }
+                start()
+            }
+        } else if (!active && motion != null) {
+            motion?.cancel()
+            motion = null
+            phase = 0f
+            invalidate()
+        }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        updateAnimation()
+    }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        updateAnimation()
+    }
+
+    override fun onDetachedFromWindow() {
+        motion?.cancel()
+        motion = null
+        phase = 0f
+        super.onDetachedFromWindow()
+    }
+
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val bounds = RectF()
     private val prism = Path()
@@ -173,11 +222,16 @@ internal class AlinkOrbit(context: Context) : View(context) {
         bounds.set(centerX - radius, centerY - radius, centerX + radius, centerY + radius)
         paint.strokeWidth = maxOf(2f, unit * .017f)
         paint.color = tint(if (signal == Signal.OFF) 115 else 220)
-        canvas.drawArc(bounds, 207f, 51f, false, paint)
-        canvas.drawArc(bounds, 27f, 51f, false, paint)
+        val turn = phase * 360f
+        canvas.drawArc(bounds, 207f + turn, 51f, false, paint)
+        canvas.drawArc(bounds, 27f + turn, 51f, false, paint)
         canvas.drawPath(prism, paint)
         paint.style = Paint.Style.FILL
         paint.color = tint(if (signal == Signal.OFF) 90 else 225)
+        val scale = 1f + .17f * sin(phase * 2 * Math.PI).toFloat()
+        canvas.save()
+        canvas.scale(scale, scale, centerX, centerY)
         canvas.drawPath(core, paint)
+        canvas.restore()
     }
 }

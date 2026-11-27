@@ -30,6 +30,12 @@ import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.aidl.ISagerNetService
 import io.nekohasekai.sagernet.bg.BaseService.State
 import io.nekohasekai.sagernet.bg.SagerConnection
+import io.nekohasekai.sagernet.bg.test.TestSpec
+import io.nekohasekai.sagernet.route.AlinkAllowlist
+import io.nekohasekai.sagernet.route.AlinkRouting
+import io.nekohasekai.sagernet.route.AlinkTrafficMode
+import io.nekohasekai.sagernet.ui.test.TestSessionClient
+import io.nekohasekai.sagernet.update.SignedManifestProvider
 import io.nekohasekai.sagernet.bg.VpnAuthClient
 import io.nekohasekai.sagernet.bg.autoselector.AutoSelectorClient
 import io.nekohasekai.sagernet.bg.autoselector.AutoSelectorStatus
@@ -68,6 +74,9 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
     private var automatic = true
     private var selectedId = 0L
     private var changing = false
+    private var healthy = false
+    private var healthGeneration = 0
+    private var probe = TestSessionClient.state.value
     private var waiting = false
     private var requestingConsent = false
     private var startTimeout: Job? = null
@@ -111,6 +120,28 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
         if (uri != null) loadImportFile(uri)
     }
 
+    private val openRules = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@registerForActivityResult
+        lifecycleScope.launch {
+            val json = withContext(Dispatchers.IO) {
+                runCatching {
+                    contentResolver.openInputStream(uri)?.bufferedReader()?.use { source ->
+                        val output = StringBuilder()
+                        val buffer = CharArray(4096)
+                        while (true) {
+                            val count = source.read(buffer)
+                            if (count < 0) break
+                            require(output.length + count <= AlinkAllowlist.MAX_CHARS)
+                            output.append(buffer, 0, count)
+                        }
+                        output.toString()
+                    }
+                }.getOrNull()
+            }
+            if (json == null) showMessage(R.string.alink_rules_invalid) else importRules(json)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         page = savedInstanceState?.getString("page")?.let(Page::valueOf) ?: Page.TUNNEL
@@ -149,6 +180,36 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
                 }
             }
         }
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                TestSessionClient.state.collect { next ->
+                    probe = next
+                    if (page == Page.ROUTES) {
+                        val offset = scroll.scrollY
+                        drawPage()
+                        scroll.post { scroll.scrollTo(0, offset) }
+                    }
+                }
+            }
+        }
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                while (true) {
+                    val service = connection.service
+                    if (page != Page.TUNNEL || !state.connected || service == null || probe.running) {
+                        delay(500)
+                        continue
+                    }
+                    val generation = healthGeneration
+                    val ok = withContext(Dispatchers.IO) { runCatching { service.urlTest() > 0 }.getOrDefault(false) }
+                    if (generation == healthGeneration && service == connection.service) {
+                        healthy = ok && state.connected
+                        updateTunnel()
+                    }
+                    delay(15_000)
+                }
+            }
+        }
         connection.connect(this, this)
         if (savedInstanceState == null) receiveLink(intent)
     }
@@ -172,6 +233,13 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
             val previousError = withContext(Dispatchers.IO) { DataStore.serviceError.isNotBlank() }
             if (previousError && state == State.Stopped && message == null) showMessage(R.string.alink_tunnel_error)
         }
+    }
+
+    override fun onPause() {
+        healthy = false
+        healthGeneration++
+        tunnel?.orbit?.moving = false
+        super.onPause()
     }
 
     override fun onStop() {
@@ -285,6 +353,7 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
         body.add(route, 8)
         if (BuildConfig.IN_APP_UPDATER) {
             body.add(button(getString(R.string.update_check)) { UpdateActivity.start(this@AlinkActivity) }, 8)
+            body.add(button(getString(R.string.alink_channel)) { editUpdateChannel() }, 8)
         }
         tunnel = TunnelUi(orbit, title, detail, connect, route)
         updateTunnel()
@@ -306,6 +375,8 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
             else -> R.string.alink_tunnel_off to AlinkOrbit.Signal.OFF
         }
         view.orbit.signal = signal
+        view.orbit.moving = signal == AlinkOrbit.Signal.ACTIVE && healthy &&
+            lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
         view.state.setText(label)
         view.state.setTextColor(if (signal == AlinkOrbit.Signal.ACTIVE) AlinkPalette.mint else AlinkPalette.ink)
         view.detail.text = when {
@@ -332,6 +403,7 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
         body.add(label("ALINK / VPN"))
         body.add(text(getString(R.string.alink_tab_routes), 34, strong = true), 8)
         body.add(button(getString(R.string.alink_action_add), primary = true) { showPage(Page.IMPORT) }, 14)
+        body.add(button(getString(R.string.alink_traffic_mode)) { showTrafficOptions() }, 8)
         val locked = state != State.Stopped || waiting || changing || loading
         if (locked) body.add(text(getString(R.string.alink_routes_locked), 14, AlinkPalette.muted), 10)
         body.add(routeRow(
@@ -343,9 +415,17 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
         }
         if (profiles.isNotEmpty()) {
             body.add(label(getString(R.string.alink_route_count, profiles.size)), 21)
-            profiles.forEach { profile ->
+            body.add(button(getString(if (probe.running) R.string.alink_probe_stop else R.string.alink_probe_start)) {
+                if (probe.running) TestSessionClient.stop()
+                else TestSessionClient.start(TestSpec(TestSpec.KIND_URL, profiles.map { it.id }.toLongArray(),
+                    url = AlinkProfiles.PROBE_URL, timeoutMs = 6500, concurrency = 3))
+            }, 8)
+            val rows = probe.rows
+            profiles.sortedWith(compareBy<ProxyEntity> { probeStatus(rows[it.id]).ordinal }
+                .thenBy { rows[it.id]?.latency?.takeIf { ms -> ms > 0 } ?: Int.MAX_VALUE }
+                .thenBy { it.id }).forEach { profile ->
                 val active = !automatic && selectedId == profile.id
-                val row = routeRow(profile.displayName(), profile.displayType(), active, !locked) { setRoute(profile.id) }
+                val row = routeRow(profile.displayName(), probeDetail(profile), active, !locked) { setRoute(profile.id) }
                 if (!locked && sources.none { it.id == profile.groupId }) {
                     row.addView(button(getString(R.string.alink_action_remove)) { removeProfile(profile) },
                         LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(8) })
@@ -394,6 +474,110 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
                 add(text(detail, 13, AlinkPalette.muted), 5)
             }
             addView(choice, LinearLayout.LayoutParams(0, -2, 1f))
+        }
+    }
+
+    private fun probeDetail(profile: ProxyEntity): String {
+        val row = probe.rows[profile.id] ?: return profile.displayType()
+        val result = when (probeStatus(row)) {
+            ProbeStatus.MEASURED -> getString(R.string.alink_probe_ms, row.latency)
+            ProbeStatus.TIMEOUT -> getString(R.string.alink_probe_timeout)
+            ProbeStatus.UNAVAILABLE -> getString(R.string.alink_probe_unavailable)
+            ProbeStatus.PENDING -> getString(if (probe.running) R.string.alink_probe_wait else R.string.alink_probe_missing)
+        }
+        return "${profile.displayType()} · $result"
+    }
+
+    private fun showTrafficOptions() {
+        val full = getString(R.string.alink_traffic_full)
+        val auto = getString(R.string.alink_traffic_auto)
+        val manual = getString(R.string.alink_traffic_manual)
+        val importing = getString(R.string.alink_rules_import)
+        MaterialAlertDialogBuilder(this).setTitle(R.string.alink_traffic_mode)
+            .setItems(arrayOf(full, auto, manual, importing)) { _, index ->
+                when (index) {
+                    0 -> saveTraffic(AlinkTrafficMode.FULL)
+                    1 -> saveTraffic(AlinkTrafficMode.AUTO)
+                    2 -> editManualApps()
+                    3 -> openRules.launch(arrayOf("application/json", "text/*", "application/octet-stream"))
+                }
+            }.setNegativeButton(android.R.string.cancel, null).show()
+    }
+
+    private fun editManualApps() = lifecycleScope.launch {
+        val (apps, defaults) = withContext(Dispatchers.IO) {
+            val installed = AlinkRouting.installedPackages()
+            val chosen = DataStore.alinkManualPackages.toSet()
+            val own = packageName
+            val choices = packageManager.getInstalledApplications(0)
+                .filter { it.packageName != own && it.packageName in installed }
+                .map { it.packageName to it.loadLabel(packageManager).toString() }
+                .sortedWith(compareBy({ it.second.lowercase() }, { it.first }))
+            choices to chosen
+        }
+        val checked = BooleanArray(apps.size) { apps[it].first in defaults }
+        val labels = apps.map { (id, name) -> "$name\n$id" }.toTypedArray()
+        MaterialAlertDialogBuilder(this@AlinkActivity).setTitle(R.string.alink_traffic_manual)
+            .setMultiChoiceItems(labels, checked) { _, index, enabled -> checked[index] = enabled }
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                saveTraffic(AlinkTrafficMode.MANUAL, apps.indices.filter { checked[it] }.map { apps[it].first })
+            }.setNegativeButton(android.R.string.cancel, null).show()
+    }
+
+    private fun importRules(json: String) {
+        if (json.isBlank() || runCatching { AlinkAllowlist.parse(json) }.isFailure) {
+            showMessage(R.string.alink_rules_invalid)
+            return
+        }
+        saveTraffic(AlinkTrafficMode.AUTO, rules = json)
+    }
+
+    private fun saveTraffic(mode: AlinkTrafficMode, manual: List<String>? = null, rules: String? = null) {
+        if (waiting || changing || state == State.Connecting || state == State.Stopping) return
+        changing = true
+        lifecycleScope.launch {
+            try {
+                val canStart = withContext(Dispatchers.IO) {
+                    if (manual != null) DataStore.alinkManualPackages = manual
+                    if (rules != null) DataStore.alinkAllowlist = rules
+                    DataStore.alinkTrafficMode = mode.name
+                    AlinkRouting.trafficPlan().canStart
+                }
+                if (state.connected) {
+                    if (canStart) SagerNet.reloadService() else SagerNet.stopService()
+                }
+                showMessage(if (canStart) R.string.alink_rules_saved else R.string.alink_no_target_apps)
+            } finally {
+                changing = false
+                refreshLibrary()
+            }
+        }
+    }
+
+    private fun editUpdateChannel() = lifecycleScope.launch {
+        val saved = withContext(Dispatchers.IO) { DataStore.alinkUpdateUrl }
+        val urlField = EditText(this@AlinkActivity).apply {
+            setSingleLine()
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+            isSaveEnabled = false
+            setHint(R.string.alink_channel_hint)
+            setText(saved)
+        }
+        val dialog = MaterialAlertDialogBuilder(this@AlinkActivity).setTitle(R.string.alink_channel)
+            .setMessage(R.string.alink_private_source).setView(urlField)
+            .setPositiveButton(android.R.string.ok, null).setNegativeButton(android.R.string.cancel, null).show()
+        dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val entered = urlField.text.toString().trim()
+            val url = runCatching { SignedManifestProvider.secureUrl(entered) }.getOrNull()
+            if (entered.isNotBlank() && (url == null || url.query != null)) {
+                urlField.error = getString(R.string.alink_channel_hint)
+                return@setOnClickListener
+            }
+            lifecycleScope.launch {
+                withContext(Dispatchers.IO) { DataStore.alinkUpdateUrl = url?.toString().orEmpty() }
+                dialog.dismiss()
+            }
         }
     }
 
@@ -607,6 +791,11 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
         updateTunnel()
         lifecycleScope.launch {
             try {
+                if (!withContext(Dispatchers.IO) { AlinkRouting.trafficPlan().canStart }) {
+                    finishWaiting()
+                    showMessage(R.string.alink_no_target_apps)
+                    return@launch
+                }
                 if (!withContext(Dispatchers.IO) { AlinkProfiles.prepareSelection() }) {
                     finishWaiting()
                     showMessage(R.string.alink_choose_server)
@@ -654,6 +843,10 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
 
     override fun stateChanged(state: State, profileName: String?, msg: String?) {
         val changed = this.state != state
+        if (changed) {
+            healthy = false
+            healthGeneration++
+        }
         this.state = state
         runningName = profileName
         if (state != State.Idle) finishWaiting()

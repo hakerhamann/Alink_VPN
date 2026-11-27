@@ -24,6 +24,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import io.nekohasekai.sagernet.BuildConfig
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.aidl.ISagerNetService
@@ -41,6 +42,7 @@ import io.nekohasekai.sagernet.group.SubscriptionClient
 import io.nekohasekai.sagernet.ui.AlinkProfiles
 import io.nekohasekai.sagernet.ui.SubscribeFlows
 import io.nekohasekai.sagernet.ui.VpnAuthActivity
+import io.nekohasekai.sagernet.update.UpdateActivity
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -281,6 +283,9 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
         body.add(connect, 14)
         val route = button("") { showPage(Page.ROUTES) }
         body.add(route, 8)
+        if (BuildConfig.IN_APP_UPDATER) {
+            body.add(button(getString(R.string.update_check)) { UpdateActivity.start(this@AlinkActivity) }, 8)
+        }
         tunnel = TunnelUi(orbit, title, detail, connect, route)
         updateTunnel()
     }

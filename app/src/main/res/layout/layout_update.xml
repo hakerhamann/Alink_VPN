@@ -62,6 +62,7 @@
             style="@style/Widget.SagerNet.Button.TextButton.Dialog.Flush"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:textColor="?attr/colorPrimary"
             android:visibility="gone" />
 
         <Space
@@ -74,6 +75,7 @@
             style="@style/Widget.SagerNet.Button.TextButton.Dialog"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:textColor="?attr/colorPrimary"
             android:visibility="gone" />
 
         <Button
@@ -81,6 +83,7 @@
             style="@style/Widget.SagerNet.Button.TextButton.Dialog"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:textColor="?attr/colorPrimary"
             android:visibility="gone" />
 
     </LinearLayout>

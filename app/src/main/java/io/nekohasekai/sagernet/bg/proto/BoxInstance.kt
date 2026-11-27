@@ -59,7 +59,7 @@ abstract class BoxInstance(
         }
         // A custom full config keeps its own rule-sets as written.
         if (isCustomFullConfig()) deferRuleSets = false
-        val route = RouteManager.routeFor(profile.groupId)
+        val route = io.nekohasekai.sagernet.route.AlinkRouting.profile(profile.outbound)
         routeId = if (isCustomFullConfig()) 0L else route.id
         config = CoreConfigs.buildMain(profile, deferRuleSets, ports, route)
     }
@@ -74,7 +74,6 @@ abstract class BoxInstance(
         CoreRuntime.applyLogLevel(config.coreConfig)
         ensureXrayAssets()
         // Before the start: the core downloads the dashboard itself when it finds the dir empty.
-        if (DataStore.apiDashboardEnabled) withContext(Dispatchers.IO) { SingBoxDashboard.install() }
         if (deferRuleSets) {
             // The sets' initial_path; without the file the core falls back to fetching during the start.
             withContext(Dispatchers.IO) {

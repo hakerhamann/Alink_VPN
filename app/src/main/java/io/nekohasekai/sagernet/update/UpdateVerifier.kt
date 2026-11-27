@@ -25,7 +25,16 @@ object UpdateVerifier {
         val archive = archiveInfo(pm, file) ?: reject(context, R.string.update_error_parse)
         if (archive.packageName != context.packageName) reject(context, R.string.update_error_package)
         val code = PackageInfoCompat.getLongVersionCode(archive)
-        if (code != offer.versionCode || code <= BuildConfig.VERSION_CODE) reject(context, R.string.update_error_version)
+        if (code != offer.versionCode || code <= BuildConfig.VERSION_CODE || archive.versionName != offer.versionName) {
+            reject(context, R.string.update_error_version)
+        }
+        if (archive.applicationInfo?.minSdkVersion?.let { it > Build.VERSION.SDK_INT } != false) {
+            reject(context, R.string.alink_update_incompatible)
+        }
+        val abi = offer.abi ?: reject(context, R.string.alink_update_incompatible)
+        java.util.zip.ZipFile(file).use { apk ->
+            if (apk.getEntry("lib/$abi/libthrone.so") == null) reject(context, R.string.alink_update_incompatible)
+        }
 
         val archiveSigners = signers(archive) ?: reject(context, R.string.update_error_parse)
         val installedSigners = signers(installedInfo(pm, context.packageName))

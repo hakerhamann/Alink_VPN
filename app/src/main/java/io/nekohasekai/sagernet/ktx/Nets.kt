@@ -31,12 +31,9 @@ import java.net.PasswordAuthentication
 import java.net.Proxy
 import java.net.ServerSocket
 import java.net.Socket
-import java.security.SecureRandom
-import java.security.cert.X509Certificate
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.net.ssl.SSLContext
-import javax.net.ssl.X509TrustManager
 
 const val LOCALHOST = "127.0.0.1"
 
@@ -81,7 +78,6 @@ private fun OkHttpClient.Builder.viaTunnel(): OkHttpClient.Builder {
 // connected and that inbound exists, through the VPN without it, direct otherwise. The main process never loads the core.
 fun newHttpClient(
     viaProxy: Boolean = true,
-    allowInsecure: Boolean = false,
     restrictTls13: Boolean = false,
     timeoutSeconds: Long = 30,
 ): OkHttpClient {
@@ -107,13 +103,6 @@ fun newHttpClient(
             )
         )
     }
-    if (allowInsecure) {
-        val trustManager = TrustAllManager
-        val sslContext = SSLContext.getInstance("TLS")
-        sslContext.init(null, arrayOf(trustManager), SecureRandom())
-        builder.sslSocketFactory(sslContext.socketFactory, trustManager)
-        builder.hostnameVerifier { _, _ -> true }
-    }
     return builder.build()
 }
 
@@ -121,11 +110,10 @@ fun fetchText(
     url: String,
     userAgent: String = appUserAgent(),
     viaProxy: Boolean = appRequestsViaProxy(),
-    allowInsecure: Boolean = DataStore.netInsecure,
     restrictTls13: Boolean = false,
 ): HttpFetchResult {
     val request = Request.Builder().url(url).header("User-Agent", userAgent).build()
-    newHttpClient(viaProxy, allowInsecure, restrictTls13).newCall(request).execute().use { response ->
+    newHttpClient(viaProxy, restrictTls13).newCall(request).execute().use { response ->
         if (!response.isSuccessful) error("HTTP ${response.code}")
         return HttpFetchResult(response.body?.string().orEmpty(), response.headers)
     }
@@ -214,12 +202,6 @@ fun httpGet(url: String, options: HttpGetOptions = HttpGetOptions()): HttpGetRes
         )
     }
     if (!options.http2) builder.protocols(listOf(Protocol.HTTP_1_1))
-    if (DataStore.netInsecure) {
-        val sslContext = SSLContext.getInstance("TLS")
-        sslContext.init(null, arrayOf(TrustAllManager), SecureRandom())
-        builder.sslSocketFactory(sslContext.socketFactory, TrustAllManager)
-        builder.hostnameVerifier { _, _ -> true }
-    }
     val client = builder.build()
 
     val headers = Headers.Builder()
@@ -315,12 +297,6 @@ fun appHttpClient(viaProxy: Boolean, timeoutSeconds: Long = 30): OkHttpClient {
             )
         )
     }
-    if (DataStore.netInsecure) {
-        val sslContext = SSLContext.getInstance("TLS")
-        sslContext.init(null, arrayOf(TrustAllManager), SecureRandom())
-        builder.sslSocketFactory(sslContext.socketFactory, TrustAllManager)
-        builder.hostnameVerifier { _, _ -> true }
-    }
     return builder.build()
 }
 
@@ -356,13 +332,6 @@ private val tls13Supported: Boolean by lazy {
     runCatching { "TLSv1.3" in SSLContext.getDefault().supportedSSLParameters.protocols }.getOrDefault(false)
 }
 
-@Suppress("CustomX509TrustManager", "TrustAllX509TrustManager")
-private object TrustAllManager : X509TrustManager {
-    override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String) = Unit
-    override fun checkServerTrusted(chain: Array<X509Certificate>, authType: String) = Unit
-    override fun getAcceptedIssuers(): Array<X509Certificate> = arrayOf()
-}
-
 fun String.isIpAddress(): Boolean {
     return NGUtil.isIpv4Address(this) || NGUtil.isIpv6Address(this)
 }
@@ -387,4 +356,4 @@ fun isLoopbackPortFree(port: Int): Boolean = try {
     false
 }
 
-const val USER_AGENT = "Throne/Android/" + BuildConfig.VERSION_NAME
+const val USER_AGENT = "ALinkVPN/" + BuildConfig.VERSION_NAME

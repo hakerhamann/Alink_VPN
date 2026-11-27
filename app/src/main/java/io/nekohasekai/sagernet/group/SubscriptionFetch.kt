@@ -17,9 +17,6 @@ object SubscriptionFetch {
     /** kMaxSubscriptionBytes (GroupUpdater.cpp:24). */
     const val MAX_BYTES = 64L * 1024 * 1024
 
-    /** The body of an HTTP error status is logged up to this size. */
-    private const val MAX_LOGGED_BODY = 4096
-
     /**
      * [error] is null on success; [subInfo] is what the headers and the body's head said ([SubscriptionMetadata]);
      * [routing] is the trimmed `routing` header (GroupUpdater.cpp fetch), "" when absent.
@@ -33,12 +30,12 @@ object SubscriptionFetch {
 
     fun fetch(url: String, rawName: String, identity: RequestIdentity): Result {
         // ImportUrl names the request by its URL, whose userinfo is the Basic auth credential.
-        val name = withoutUserInfo(rawName)
+        val name = withoutUrls(rawName, url)
         Logs.i(">>>>>>>> " + app.getString(R.string.subs_requesting, name))
         val result = if (url.startsWith("content://", ignoreCase = true)) readContent(url) else request(url, identity)
         if (result.error != null) {
             val reason = withoutUrls(result.error, url)
-            Logs.w("<<<<<<<< " + app.getString(R.string.subs_request_error, name, reason + "\n" + withoutUrls(result.body, url)))
+            Logs.w("<<<<<<<< " + app.getString(R.string.subs_request_error, name, reason))
             return Result("", SubUserInfo(), reason)
         }
         Logs.i("<<<<<<<< " + app.getString(R.string.subs_request_finished, name))
@@ -50,10 +47,6 @@ object SubscriptionFetch {
 
     private val URL = Regex("""[A-Za-z][A-Za-z0-9+.\-]*://[^\s"'<>]+""")
 
-    private val USER_INFO = Regex("""([A-Za-z][A-Za-z0-9+.\-]*://)[^/?#\s]*@""")
-
-    private fun withoutUserInfo(text: String): String = USER_INFO.replace(text, "$1")
-
     /** withoutUrls (GroupUpdater.cpp): an HTTP error text can embed the request or redirect URL, and with it the subscription token. */
     private fun withoutUrls(text: String, url: String): String {
         fun hostOf(u: String): String = runCatching { u.toUri().host }.getOrNull()?.takeIf { it.isNotEmpty() } ?: "\u2026"
@@ -63,19 +56,19 @@ object SubscriptionFetch {
     }
 
     private fun request(url: String, identity: RequestIdentity): Result {
+        if (!url.startsWith("https://", ignoreCase = true)) return Result("", SubUserInfo(), app.getString(R.string.subs_insecure_redirect))
         val response = httpGet(
             url,
             HttpGetOptions(
                 userAgent = identity.userAgent,
-                headers = identity.headers(),
+                headers = identity.headers() + ("Accept" to "text/plain"),
                 maxBytes = MAX_BYTES,
                 tlsVersion = identity.tlsVersion,
                 http2 = identity.httpVersion != SubHttpVersion.HTTP11,
             ),
         )
         if (!response.ok) {
-            val body = String(response.data, 0, minOf(response.data.size, MAX_LOGGED_BODY), Charsets.UTF_8)
-            return Result(body, SubUserInfo(), response.error)
+            return Result("", SubUserInfo(), response.error)
         }
         val body = String(response.data, Charsets.UTF_8)
         return Result(body, SubscriptionMetadata.read(response::header, body), null, response.header(SubscriptionRoute.HEADER).trim())

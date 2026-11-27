@@ -40,6 +40,13 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var runningRouteId by configurationStore.long(Key.RUNNING_ROUTE)
 
     var selectedProxy by configurationStore.long(Key.PROFILE_ID)
+    var alinkSelector by configurationStore.long("alink_selector")
+    var alinkAutomatic by configurationStore.boolean("alink_automatic") { true }
+    var alinkConnectedSince by configurationStore.long("alink_connected_since")
+    var alinkRuProbe by configurationStore.string("alink_ru_probe") { "https://api.ipify.org/" }
+    var alinkGlobalProbe by configurationStore.string("alink_global_probe") { "https://chatgpt.com/cdn-cgi/trace" }
+    var alinkRuIp by configurationStore.string("alink_ru_ip") { "109.69.21.11" }
+    var alinkGlobalIp by configurationStore.string("alink_global_ip") { "45.88.163.100" }
 
     // only in bg process
     var vpnService: VpnService? = null
@@ -52,7 +59,8 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     // ------------------------------------------------------------------------------------------------ Android-only
 
     var appTLSVersion by configurationStore.string(Key.APP_TLS_VERSION)
-    var updateCheckAuto by configurationStore.boolean(Key.UPDATE_CHECK_AUTO)
+    var updateCheckAuto by configurationStore.boolean(Key.UPDATE_CHECK_AUTO) { true }
+    var alinkUpdateUrl by configurationStore.string("alink_update_url")
     var updateSkippedVersionCode by configurationStore.long(Key.UPDATE_SKIPPED_VERSION_CODE)
     /** The profile id to restart once after an in-app update, 0 = none. */
     var resumeAfterUpdate by configurationStore.long(Key.RESUME_AFTER_UPDATE)
@@ -76,7 +84,7 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var networkChangeResetConnections by configurationStore.boolean(Key.NETWORK_CHANGE_RESET_CONNECTIONS) { true }
     var wakeResetConnections by configurationStore.boolean(Key.WAKE_RESET_CONNECTIONS) { true }
 
-    var appTheme by configurationStore.int(Key.APP_THEME)
+    var appTheme by configurationStore.int(Key.APP_THEME) { 7 }
     var useSystemTheme by configurationStore.boolean(Key.USE_SYSTEM_THEME)
     var nightTheme by configurationStore.stringToInt(Key.NIGHT_THEME)
     var amoledTheme by configurationStore.boolean(Key.AMOLED_THEME)

@@ -103,8 +103,12 @@ object TestEngine {
      * twice (a failure, then its Connect OK verdict), never an inconclusive one. False when the run was stopped or
      * failed.
      */
-    suspend fun queueUrlTests(ids: List<Long>, onResult: ((ProxyEntity) -> Unit)? = null): Boolean =
-        queue(TestSpec.KIND_URL, ids, onResult)
+    suspend fun queueUrlTests(
+        ids: List<Long>, onResult: ((ProxyEntity) -> Unit)? = null, url: String = "",
+    ): Boolean = queue(TestSpec.KIND_URL, ids, onResult, url = url)
+
+    suspend fun queueRegionalTests(ids: List<Long>): Boolean =
+        queue(TestSpec.KIND_SERVICE, ids, null, regional = true)
 
     /**
      * Waits for a running session to finish, then IP-tests [ids] and persists the results (desktop queueIpTests);
@@ -112,10 +116,14 @@ object TestEngine {
      */
     suspend fun queueIpTests(ids: List<Long>): Boolean = queue(TestSpec.KIND_IP, ids, null)
 
-    private suspend fun queue(kind: Int, ids: List<Long>, onResult: ((ProxyEntity) -> Unit)?): Boolean {
+    private suspend fun queue(
+        kind: Int, ids: List<Long>, onResult: ((ProxyEntity) -> Unit)?,
+        url: String = "", regional: Boolean = false,
+    ): Boolean {
         if (ids.isEmpty()) return true
         session.lock()
-        val test = TestSession(sessionIds.incrementAndGet(), TestSpec(kind, ids.toLongArray()), null, onResult)
+        val spec = TestSpec(kind, ids.toLongArray(), url = url, concurrency = if (url.isEmpty()) 0 else 3, regional = regional)
+        val test = TestSession(sessionIds.incrementAndGet(), spec, null, onResult)
         current = test
         try {
             coroutineScope {

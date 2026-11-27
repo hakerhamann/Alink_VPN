@@ -81,7 +81,7 @@ class WebDavBackup private constructor(private val base: HttpUrl, private val se
     }
 
     /** Direct; net_insecure lets self-signed and private-CA servers through, as on desktop. */
-    private val client = newHttpClient(viaProxy = false, allowInsecure = DataStore.netInsecure, timeoutSeconds = 60)
+    private val client = newHttpClient(viaProxy = false, timeoutSeconds = 60)
         .newBuilder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .build()

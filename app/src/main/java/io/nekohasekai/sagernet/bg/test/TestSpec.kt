@@ -20,13 +20,14 @@ data class TestSpec(
     val speedMode: Int = -1,
     val speedTimeoutMs: Int = 0,
     val simpleDlUrl: String = "",
+    val regional: Boolean = false,
 ) : Parcelable {
 
     override fun equals(other: Any?): Boolean = this === other ||
         other is TestSpec && kind == other.kind && profileIds.contentEquals(other.profileIds) &&
         testCurrent == other.testCurrent && scopeLabel == other.scopeLabel && url == other.url &&
         timeoutMs == other.timeoutMs && concurrency == other.concurrency && speedMode == other.speedMode &&
-        speedTimeoutMs == other.speedTimeoutMs && simpleDlUrl == other.simpleDlUrl
+        speedTimeoutMs == other.speedTimeoutMs && simpleDlUrl == other.simpleDlUrl && regional == other.regional
 
     override fun hashCode(): Int = 31 * kind + profileIds.contentHashCode()
 

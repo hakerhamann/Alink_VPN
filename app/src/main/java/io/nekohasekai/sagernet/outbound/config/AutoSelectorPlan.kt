@@ -37,6 +37,7 @@ class SelectorMember(
     @JvmField val latencyAt: Long,
     /** ISO code of the last IP test, "" = unknown. */
     @JvmField val testCountry: String,
+    @JvmField val regionalQuality: Int = -1,
 )
 
 /** GroupsRepo::GetGroup with Group::Profiles(): the members in list order and the resolved landing / front proxy. */
@@ -512,7 +513,10 @@ class AutoSelectorPlanner @JvmOverloads constructor(
         ids: List<Long>, selector: AutoSelector, byId: Map<Long, SelectorMember>, now: Long, untrusted: Set<Long> = emptySet(),
     ): List<Long> {
         val latency = ids.associateWith { if (it in untrusted) 0 else effectiveLatency(byId[it], now) }
-        return ids.sortedWith(byLatency(latency, selector))
+        val regional = compareByDescending<Long> { id ->
+            if (id in untrusted) -1 else byId[id]?.regionalQuality ?: -1
+        }
+        return ids.sortedWith(regional.then(byLatency(latency, selector)))
     }
 
     // byLatency (cpp:178-185) as a comparator: qualifying ascending, then untested, then over the cap ascending, then failed.

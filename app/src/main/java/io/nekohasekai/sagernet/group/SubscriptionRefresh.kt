@@ -61,7 +61,7 @@ internal object SubscriptionRefresh {
         if (surface == Surface.Report) vtr(R.string.validation_import_title_new, groupName) else vtr(R.string.validation_import_title_update, groupName)
 
     /** logImportReport (GroupUpdater.cpp). */
-    private fun logImportReport(report: ImportReport) = Logs.w(report.text())
+    private fun logImportReport(report: ImportReport) = Logs.w(report.summary())
 
     /**
      * refresh and applyRefresh (GroupUpdater.cpp); [notifyErrors]: fetch failures also go to the callbacks. The parse
@@ -108,7 +108,7 @@ internal object SubscriptionRefresh {
         val removed = ArrayList<Long>()
         // Ids a running auto selector can no longer trust: deleted, or same id with new settings.
         val disturbed = ArrayList<Long>()
-        val snapshot = loadSnapshot(gid, options, filter, disturbed, removed) ?: return
+        val snapshot = loadSnapshot(gid, options, filter)
         val sticky = snapshot.sticky
         val stickyIds = snapshot.stickyIds
         val old = snapshot.old
@@ -140,9 +140,12 @@ internal object SubscriptionRefresh {
             val plan = SubscriptionReconcile.reconcile(old, sink.entries, index)
             disturbed.addAll(plan.updates)
 
-            val stale = ArrayList<Long>()
-            val keptWorking = ArrayList<Long>()
-            for (id in plan.stale) (if (id in working) keptWorking else stale).add(id)
+            val pendingKey = "alink_pending_removal_$gid"
+            val previousMissing = DataStore.configurationStore.getStringList(pendingKey, emptyList()).toSet()
+            val missing = plan.stale.filterNot { it in working }
+            val stale = missing.filter { it.toString() in previousMissing }
+            val keptWorking = plan.stale.filterNot { it in stale }
+            DataStore.configurationStore.putStringList(pendingKey, missing.map(Long::toString))
 
             val previousOrder = ProfileManager.memberIds(gid)
             val order = ArrayList(plan.order)
@@ -303,7 +306,7 @@ internal object SubscriptionRefresh {
             }
             val message = str(R.string.subs_empty_aborted)
             probe.addFatal(message)
-            Logs.w("${group.name}: " + probe.text())
+            Logs.w(message)
             if (surface != Surface.Log) SubscriptionQueue.report(gid, reportTitle(surface, group.name), probe.text(), true)
             else if (notifyErrors) SubscriptionQueue.error(gid, message)
             return null
@@ -391,9 +394,7 @@ internal object SubscriptionRefresh {
         gid: Long,
         options: SubscriptionOptions,
         filter: SubscriptionNameFilter.Filter,
-        disturbed: MutableList<Long>,
-        removed: MutableList<Long>,
-    ): Snapshot? {
+    ): Snapshot {
         // The filters win over keep_working.
         fun keptWorking(profile: ProxyEntity): Boolean = options.keepWorking && profile.isWorking() &&
             filter.admits(profile.type, profile.testCountry.orEmpty()) { profile.outbound.displayName() }
@@ -407,42 +408,18 @@ internal object SubscriptionRefresh {
         members = members.filter { it.id !in stickyIds }
 
         val routeNames = SubscriptionRouteRebind.referencedNames(members)
-        var cleared = false
-        var stopped: ProxyEntity? = null
-        var clearedHops: List<GroupRepo.HopReference> = emptyList()
-        if (DataStore.subClear) {
-            Logs.i(str(R.string.subs_clearing))
-            val doomed = members.filter { !keptWorking(it) }
-            val outcome = ProfileManager.batchDeleteProfiles(doomed.map { it.id })
-            if (!outcome.ok) {
-                val message = str(R.string.subs_db_error_retry)
-                Logs.e(message)
-                SubscriptionQueue.error(gid, message)
-                return null
-            }
-            disturbed.addAll(outcome.deleted)
-            removed.addAll(outcome.deleted)
-            stopped = outcome.stopped
-            clearedHops = outcome.clearedHops
-            // A survivor still belongs to the subscription: fall through to the diff. A row gone meanwhile is none.
-            val alive = ProfileManager.memberIds(gid).toHashSet()
-            members = members.filter { it.id in alive }
-            cleared = members.isEmpty()
-        }
-
         val old = ArrayList<OldEntry>()
         val working = HashSet<Long>()
-        if (!cleared) {
-            for (profile in members) {
-                old.add(
-                    OldEntry(
-                        profile.id, contentKey(profile), identityKey(profile), profile.outbound.displayTypeAndName(),
-                        profile.outbound.name,
-                    )
-                )
-                if (keptWorking(profile)) working.add(profile.id)
-            }
+        for (profile in members) {
+            old.add(OldEntry(
+                profile.id, contentKey(profile), identityKey(profile.outbound), profile.outbound.displayTypeAndName(),
+                profile.outbound.name,
+            ))
+            if (keptWorking(profile)) working.add(profile.id)
         }
+        val cleared = false
+        val stopped: ProxyEntity? = null
+        val clearedHops: List<GroupRepo.HopReference> = emptyList()
         return Snapshot(sticky, stickyIds, membersBefore, routeNames, old, working, cleared, stopped, clearedHops)
     }
 
@@ -566,8 +543,33 @@ internal object SubscriptionRefresh {
 
     private fun contentKey(outbound: Outbound): String = SubscriptionReconcile.contentKey(outbound.exportToJson().toCompact())
 
-    private fun identityKey(profile: ProxyEntity): String =
-        SubscriptionReconcile.identityKey(profile.type, profile.outbound.exportIdentity().toCompact())
+    private fun identityKey(outbound: Outbound): String {
+        val identity = outbound.exportIdentity()
+        val exported = outbound.exportToJson()
+        if (outbound is io.nekohasekai.sagernet.outbound.types.WireGuard) {
+            identity["private_key"] = outbound.private_key
+            identity["peer_key"] = outbound.peer.public_key
+            identity.remove("server")
+        } else {
+            for (key in listOf("uuid", "password", "auth")) exported[key]?.let { identity[key] = it }
+            if (outbound is io.nekohasekai.sagernet.outbound.types.XrayVless) identity["uuid"] = outbound.uuid
+            if (outbound.hasTransport()) {
+                val transport = outbound.getTransport().exportToJson()
+                identity["transport"] = transport
+                val isEdge = outbound.server.matches(Regex("[0-9.]+")) &&
+                    transport.string("type") == "ws" && outbound.hasTls() &&
+                    outbound.getTls().server_name.isNotBlank()
+                if (isEdge) identity.remove("server")
+            }
+            if (outbound.hasTls() && !outbound.isXray()) {
+                val tls = outbound.getTls().exportIdentity()
+                tls.remove("utls")
+                (tls["reality"] as? io.nekohasekai.sagernet.outbound.json.JsonObject)?.remove("short_id")
+                identity["tls"] = tls
+            }
+        }
+        return SubscriptionReconcile.identityKey(outbound.type, identity.toCompact())
+    }
 
     /**
      * ImportSink (GroupUpdater.cpp:112-154): inserts in chunks, claiming old ids by identical content first. Against a
@@ -603,7 +605,7 @@ internal object SubscriptionRefresh {
                     return
                 }
                 if (!entry.contentKnown) {
-                    entry.identity = SubscriptionReconcile.identityKey(outbound.type, outbound.exportIdentity().toCompact())
+                    entry.identity = identityKey(outbound)
                 }
                 entry.name = outbound.name
                 if (country.isNotEmpty()) countries[entries.size] = country

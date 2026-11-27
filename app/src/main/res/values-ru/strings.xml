@@ -26,7 +26,7 @@
 <string name="compact_profile_rows_sum">Показывать каждый профиль одной короткой строкой только с именем и задержкой</string>
 <string name="compact_group_cards">Компактные карточки групп</string>
 <string name="compact_group_cards_sum">Показывать шкалу использования и оставшееся время вместо ссылки и подробностей подписки</string>
-<string name="app_desc">Универсальный набор инструментов прокси для Android, написанный на Kotlin.</string>
+<string name="app_desc">VPN-клиент для Android с серверной маршрутизацией и автовыбором профиля.</string>
 <string name="app_tls_version">Минимальная версия TLS протокола</string>
 <string name="app_version">Версия</string>
 <string name="http_proxy_bypass">Список обхода HTTP-прокси</string>

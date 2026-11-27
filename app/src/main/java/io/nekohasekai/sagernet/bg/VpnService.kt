@@ -44,37 +44,27 @@ class VpnService : BaseVpnService(),
         super.startProcesses() // launch proxy instance
     }
 
-    @Suppress("EXPERIMENTAL_API_USAGE")
-    override suspend fun killProcesses(): Throwable? {
-        val currentConnection = conn
-        var cleanupError: Throwable? = null
-        Logs.i(
-            "VpnLifecycleTrace stage=tun-close begin " +
-                "hasConnection=${currentConnection != null}"
-        )
-        try {
-            currentConnection?.close()
-            Logs.i("VpnLifecycleTrace stage=tun-close success")
-        } catch (error: Throwable) {
-            Logs.w(
-                "VpnLifecycleTrace stage=tun-close failed " +
-                    "type=${error.javaClass.name} message=${error.message}"
-            )
-            cleanupError = error
-        } finally {
-            conn = null
-        }
-        super.killProcesses()?.let { error ->
-            if (cleanupError == null) {
-                cleanupError = error
-            } else if (cleanupError !== error) {
-                cleanupError?.addSuppressed(error)
-            }
-        }
-        Logs.i(
-            "VpnLifecycleTrace stage=kill done hasCleanupError=${cleanupError != null}"
-        )
-        return cleanupError
+    override suspend fun killProcesses(): Throwable? = super.killProcesses()
+
+    @Synchronized
+    fun holdTraffic() {
+        if (conn != null) return
+        val guard = Builder()
+            .setSession(getString(R.string.app_name))
+            .setMtu(1399)
+            .addAddress(PRIVATE_VLAN4_CLIENT, 24)
+            .addAddress(PRIVATE_VLAN6_CLIENT, 96)
+            .addRoute("0.0.0.0", 0)
+            .addRoute("::", 0)
+            .addDnsServer(PRIVATE_VLAN4_ROUTER)
+        updateUnderlyingNetwork(guard)
+        conn = guard.establish() ?: throw NullConnectionException()
+    }
+
+    @Synchronized
+    fun releaseTraffic() {
+        conn?.close()
+        conn = null
     }
 
     override fun onBind(intent: Intent) = when (intent.action) {
@@ -114,6 +104,7 @@ class VpnService : BaseVpnService(),
     }
 
     // The generated tun inbound is the only source of truth for the interface layout.
+    @Synchronized
     fun openTun(options: TunOptions): Int {
         if (prepare(this) != null) error("android: missing VPN permission")
         val builder = Builder()
@@ -198,13 +189,13 @@ class VpnService : BaseVpnService(),
             )
         }
 
-        // Apps may then bind sockets to the underlying network themselves; FCM does this for its push channel.
-        if (DataStore.allowBypass) builder.allowBypass()
         updateUnderlyingNetwork(builder)
         metered = DataStore.meteredNetwork
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) builder.setMetered(metered)
         val connection = builder.establish() ?: throw NullConnectionException()
+        val previous = conn
         conn = connection
+        previous?.close()
         return connection.fd
     }
 
@@ -222,6 +213,7 @@ class VpnService : BaseVpnService(),
 
     override fun onDestroy() {
         DataStore.vpnService = null
+        runCatching { releaseTraffic() }
         super.onDestroy()
         data.binder.close()
     }

@@ -49,11 +49,11 @@ fun Project.updateSignerPin(): String {
 
 fun Project.setupCommon() {
     android.apply {
-        buildToolsVersion = "35.0.1"
+        buildToolsVersion = "36.0.0"
         compileSdk = 36
         defaultConfig {
-            minSdk = 24
-            targetSdk = 35
+            minSdk = 26
+            targetSdk = 36
         }
         buildTypes {
             getByName("release") {
@@ -142,8 +142,8 @@ fun Project.setupAppCommon() {
 fun Project.setupApp() {
     val metadata = requireMetadata()
     val pkgName = metadata.getProperty("PACKAGE_NAME")
-    val baseVersion = metadata.getProperty("VERSION_NAME")
-    val versionIndex = metadata.getProperty("VERSION_CODE").toInt()
+    val baseVersion = buildOption("alink.versionName", "ALINK_VERSION_NAME") ?: metadata.getProperty("VERSION_NAME")
+    val versionIndex = (buildOption("alink.versionIndex", "ALINK_VERSION_INDEX") ?: metadata.getProperty("VERSION_CODE")).toInt()
     val coreRef = metadata.getProperty("THRONE_CORE_REF")
     val preview = buildChannel() == "preview"
     val build = buildNumber()
@@ -155,6 +155,19 @@ fun Project.setupApp() {
             buildConfigField("String", "THRONE_CORE_REF", "\"$coreRef\"")
             buildConfigField("boolean", "PREVIEW", preview.toString())
             buildConfigField("String", "UPDATE_SIGNER_SHA256", "\"${updateSignerPin()}\"")
+            val channelUrl = buildOption("alink.updateUrl", "ALINK_UPDATE_URL")
+                ?: "https://hakerhamann.github.io/Alink_VPN/alink-update.json"
+            if (channelUrl.isNotEmpty()) {
+                val uri = java.net.URI(channelUrl)
+                require(uri.scheme == "https" && uri.host != null && uri.userInfo == null && uri.fragment == null) {
+                    "ALINK_UPDATE_URL must be an HTTPS manifest URL"
+                }
+            }
+            val manifestKey = buildOption("alink.manifestPublicKey", "ALINK_MANIFEST_PUBLIC_KEY")
+                ?: rootProject.file("release/manifest-public.b64").takeIf { it.isFile }?.readText()?.trim().orEmpty()
+            if (manifestKey.isNotEmpty()) Base64.getDecoder().decode(manifestKey)
+            buildConfigField("String", "ALINK_UPDATE_URL", "\"$channelUrl\"")
+            buildConfigField("String", "ALINK_MANIFEST_PUBLIC_KEY", "\"$manifestKey\"")
         }
     }
     setupAppCommon()
@@ -196,7 +209,7 @@ fun Project.setupApp() {
             val variant = this
             outputs.all {
                 this as BaseVariantOutputImpl
-                outputFileName = "Throne-${variant.versionName}" + outputFileName.removePrefix(project.name)
+                outputFileName = "ALink-VPN-v${variant.versionName}" + outputFileName.removePrefix(project.name)
                     .replace("-release", "")
                     .replace("-oss", "")
             }

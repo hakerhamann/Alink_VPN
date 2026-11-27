@@ -663,6 +663,7 @@ class ConfigurationFragment : ToolbarFragment(R.layout.layout_group_list),
         applyProfileState(id, currentProfile, serviceStarted)
         runOnDefaultDispatcher {
             val last = DataStore.selectedProxy
+            DataStore.alinkAutomatic = ProfileManager.getProfile(id)?.type == "autoselector"
             if (last != id) {
                 DataStore.selectedProxy = id
                 ProfileManager.postUpdate(last, noTraffic = true)

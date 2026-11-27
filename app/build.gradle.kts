@@ -12,6 +12,8 @@ setupApp()
 val generatedLicenseAssets = layout.buildDirectory.dir("generated/assets/rootLicense")
 val generateRootLicenseAsset by tasks.registering(Copy::class) {
     from(rootProject.layout.projectDirectory.file("LICENSE"))
+    from(rootProject.layout.projectDirectory.file("AUTHORS"))
+    from(rootProject.layout.projectDirectory.dir("third-party"))
     into(generatedLicenseAssets)
 }
 
@@ -54,7 +56,7 @@ tasks.matching { it.name == "preBuild" }.configureEach {
 
 dependencies {
 
-    implementation(fileTree("libs"))
+    implementation(files("libs/ThroneCore.aar"))
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
     implementation("androidx.core:core-ktx:1.16.0")
@@ -76,7 +78,6 @@ dependencies {
 
     implementation("com.squareup.okhttp3:okhttp:5.0.0-alpha.8")
     implementation("org.yaml:snakeyaml:1.30")
-    implementation("com.github.daniel-stoneuk:material-about-library:3.2.0-rc01")
     implementation("com.jakewharton:process-phoenix:3.0.0")
 
     testImplementation("junit:junit:4.13.2")
@@ -90,6 +91,7 @@ dependencies {
     implementation("androidx.room:room-runtime:2.7.2")
     ksp("androidx.room:room-compiler:2.7.2")
     implementation("androidx.room:room-ktx:2.7.2")
+    implementation("net.zetetic:sqlcipher-android:4.20.0")
 
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
 }

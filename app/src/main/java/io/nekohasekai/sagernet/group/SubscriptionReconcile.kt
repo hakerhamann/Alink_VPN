@@ -33,32 +33,11 @@ object SubscriptionReconcile {
     @JvmStatic
     fun pair(old: List<OldEntry>, incoming: List<NewEntry>, index: ContentIndex) {
         // Identity pairing only sees what the content pass never saw: leftovers whose key never arrived, arrivals whose key was never known.
-        val leftoverByIdentity = HashMap<String, ArrayDeque<Long>>()
-        for (entry in old) {
-            if (index.isClaimed(entry.id) || index.arrived(entry.content)) continue
-            leftoverByIdentity.getOrPut(entry.identity) { ArrayDeque() }.addLast(entry.id)
-        }
-        val matchedOld = HashSet<Long>()
-        for (entry in incoming) {
-            if (entry.reused || entry.contentKnown) continue
-            val leftovers = leftoverByIdentity[entry.identity]
-            if (leftovers.isNullOrEmpty()) continue
-            entry.supersedes = leftovers.removeFirst()
-            matchedOld.add(entry.supersedes)
-        }
-
-        // Best effort on what both passes left, excess duplicates and known content included.
-        val leftoverByName = HashMap<String, ArrayDeque<Long>>()
-        for (entry in old) {
-            if (entry.name.isEmpty() || index.isClaimed(entry.id) || entry.id in matchedOld) continue
-            leftoverByName.getOrPut(entry.name) { ArrayDeque() }.addLast(entry.id)
-        }
-        for (entry in incoming) {
-            if (entry.reused || entry.name.isEmpty() || entry.supersedes > 0L) continue
-            val leftovers = leftoverByName[entry.name]
-            if (leftovers.isNullOrEmpty()) continue
-            entry.supersedes = leftovers.removeFirst()
-            entry.byName = true
+        val oldByIdentity = old.filter { !index.isClaimed(it.id) && !index.arrived(it.content) }.groupBy { it.identity }
+        val newByIdentity = incoming.filter { !it.reused && !it.contentKnown }.groupBy { it.identity }
+        for ((identity, arrivals) in newByIdentity) {
+            val previous = oldByIdentity[identity]?.singleOrNull() ?: continue
+            arrivals.singleOrNull()?.supersedes = previous.id
         }
     }
 

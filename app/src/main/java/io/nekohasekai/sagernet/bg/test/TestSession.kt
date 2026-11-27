@@ -201,7 +201,9 @@ internal class TestSession(
 
             TestSpec.KIND_IP -> IpTestRunner(this).run(profiles)
             TestSpec.KIND_SPEED -> SpeedTestRunner(this).run(profiles)
-            TestSpec.KIND_SERVICE -> ServiceTestRunner(this).runChecks(profiles)
+            TestSpec.KIND_SERVICE -> if (spec.regional) {
+                AlinkRegionRunner(this).run(profiles)
+            } else ServiceTestRunner(this).runChecks(profiles)
         }
     }
 

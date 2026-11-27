@@ -3,6 +3,11 @@
 
     <group android:checkableBehavior="single">
         <item
+            android:id="@+id/nav_home"
+            android:icon="@drawable/ic_alink_home"
+            android:title="@string/alink_home" />
+        <item android:id="@+id/nav_policy" android:visible="false" android:title="@string/alink_rules" />
+        <item
             android:id="@+id/nav_configuration"
             android:icon="@drawable/ic_action_description"
             android:title="@string/menu_configuration" />

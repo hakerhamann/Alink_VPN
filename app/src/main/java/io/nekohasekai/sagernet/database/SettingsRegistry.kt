@@ -174,8 +174,8 @@ object SettingsRegistry {
     // ------------------------------------------------------------------------------------------------ tun
 
     /** Android 9000 (decision D2; desktop 1500). */
-    @JvmField val VPN_MTU = int("vpn_mtu", 9000) { it in 1000..10000 }
-    @JvmField val VPN_IPV6 = bool("vpn_ipv6", false)
+    @JvmField val VPN_MTU = int("vpn_mtu", 1399) { it in 1000..10000 }
+    @JvmField val VPN_IPV6 = bool("vpn_ipv6", true)
     @JvmField val VPN_TUN_IPV4_CIDR = string("vpn_tun_ipv4_cidr", DEFAULT_TUN_IPV4_CIDR) {
         SettingValidators.isCidr(it, ipv6 = false)
     }
@@ -396,7 +396,7 @@ object SettingsRegistry {
      * The sing-box API / dashboard port, sign-encoded like core_box_clash_api (at most 0 is off). Android serves the
      * dashboard by default, where it stands in for the desktop's stats panels (desktop -9091).
      */
-    @JvmField val CORE_BOX_API_PORT = int("core_box_api_port", 9091) { it in -65535..65535 }
+    @JvmField val CORE_BOX_API_PORT = int("core_box_api_port", -9091) { it in -65535..65535 }
     /** Generated on first use when empty (SettingsRepo.cpp:15-19). */
     @JvmField val CORE_BOX_API_SECRET = string("core_box_api_secret", "")
     @JvmField val CORE_DNS_IN_PORT = int("core_dns_in_port", 5533, SettingValidators::isPort)

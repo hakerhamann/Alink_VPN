@@ -228,6 +228,7 @@ class WireGuardPeer {
     @JvmField var public_key: String = ""
     @JvmField var pre_shared_key: String = ""
     @JvmField var reserved: MutableList<Int> = ArrayList()
+    @JvmField var allowedIps: MutableList<String> = ArrayList()
 
     /** Seconds, or an AmneziaWG 3.0 range such as "22-30". */
     @JvmField var persistent_keepalive: String = ""
@@ -240,6 +241,7 @@ class WireGuardPeer {
         val q = url.query
         address = url.host
         port = url.port(51820)
+        if (q.has("allowed_ips")) allowedIps = QtStrings.splitSkipEmpty(q.valueFully("allowed_ips"), ",").toMutableList()
         when {
             q.has("public_key") -> public_key = q.valueFully("public_key")
             q.has("publickey") -> public_key = q.valueFully("publickey")
@@ -273,6 +275,7 @@ class WireGuardPeer {
         if (obj.contains("port")) port = obj.int("port")
         if (obj.contains("public_key")) public_key = obj.string("public_key")
         if (obj.contains("pre_shared_key")) pre_shared_key = obj.string("pre_shared_key")
+        if (obj.contains("allowed_ips")) allowedIps = obj.array("allowed_ips").mapTo(ArrayList()) { JsonValues.toStringValue(it) }
         if (obj.contains("reserved")) {
             val value = obj["reserved"]
             var text = ""
@@ -306,6 +309,7 @@ class WireGuardPeer {
         val q = ArrayList<Pair<String, String>>()
         if (public_key.isNotEmpty()) q.add("public_key" to public_key)
         if (pre_shared_key.isNotEmpty()) q.add("pre_shared_key" to pre_shared_key)
+        if (allowedIps.isNotEmpty()) q.add("allowed_ips" to allowedIps.joinToString(","))
         if (reserved.isNotEmpty()) q.add("reserved" to reserved.joinToString("-"))
         if (persistent_keepalive.isNotEmpty()) q.add("persistent_keepalive_interval" to persistent_keepalive)
         return q
@@ -318,6 +322,7 @@ class WireGuardPeer {
         if (port > 0) obj["port"] = port
         if (public_key.isNotEmpty()) obj["public_key"] = public_key
         if (pre_shared_key.isNotEmpty()) obj["pre_shared_key"] = pre_shared_key
+        if (allowedIps.isNotEmpty()) obj["allowed_ips"] = JsonValues.stringArray(allowedIps)
         if (reserved.isNotEmpty()) obj["reserved"] = reservedArray()
         writeKeepalive(obj)
         return obj
@@ -326,7 +331,7 @@ class WireGuardPeer {
     /** Peer::Build: ExportToJson plus the catch-all allowed_ips. */
     fun build(ctx: BuildContext): JsonObject {
         val obj = exportToJson()
-        obj["allowed_ips"] = JsonValues.stringArray(listOf("0.0.0.0/0", "::/0"))
+        if (allowedIps.isEmpty()) obj["allowed_ips"] = JsonValues.stringArray(listOf("0.0.0.0/0", "::/0"))
         return obj
     }
 
@@ -361,6 +366,7 @@ class WireGuardPeer {
  */
 class WireGuard : Outbound("wireguard") {
     @JvmField var private_key: String = ""
+    @JvmField var profileDns: MutableList<String> = ArrayList()
     @JvmField var peer: WireGuardPeer = WireGuardPeer()
     @JvmField var address: MutableList<String> = ArrayList()
     @JvmField var mtu: Int = 1420
@@ -561,8 +567,8 @@ class WireGuard : Outbound("wireguard") {
                 "randomtrailers", "random_trailers" -> { random_trailers = parseAmneziaBool(value); enable_amnezia = true }
                 "disablecookies", "disable_cookies" -> { disable_cookies = parseAmneziaBool(value); enable_amnezia = true }
                 "allowedips" -> allowedIps.addAll(QtStrings.splitSkipEmpty(value.replace(" ", ""), ","))
-                // wg-quick's host-side settings: Throne owns DNS and routing.
-                "dns", "listenport", "table", "fwmark", "saveconfig", "preup", "postup", "predown", "postdown" -> {}
+                "dns" -> profileDns.addAll(QtStrings.splitSkipEmpty(value.replace(" ", ""), ","))
+                "listenport", "table", "fwmark", "saveconfig", "preup", "postup", "predown", "postdown" -> {}
                 else -> ParseDiag.warn(rawKey, vtr(R.string.validation_wg_unknown_setting))
             }
         }
@@ -570,9 +576,7 @@ class WireGuard : Outbound("wireguard") {
         // WireGuard / AmneziaWG Android clients' 1280 replaces the desktop's 1420.
         if (!mtuSet) mtu = 1280
         if (peers > 1) ParseDiag.warn("[Peer]", vtr(R.string.validation_wg_peer_sections, peers.toString()))
-        if (allowedIps.isNotEmpty() && !wireguardFullTunnel(allowedIps)) {
-            ParseDiag.warn("AllowedIPs", vtr(R.string.validation_wg_allowed_ips_ignored), allowedIps.joinToString(", "))
-        }
+        peer.allowedIps = allowedIps.toMutableList()
         fixAddress()
         address = wireguardDropBadAddresses(address)
         if (private_key.isEmpty() || peer.public_key.isEmpty()) return false
@@ -692,6 +696,7 @@ class WireGuard : Outbound("wireguard") {
     /** wireguard::ParseFromJson: the DB loader too, so only an import drops values. */
     override fun parseFromJson(obj: JsonObject): Boolean {
         if (obj.isEmpty() || obj.string("type") != "wireguard") return false
+        profileDns = obj.array("alink_profile_dns").mapTo(ArrayList()) { JsonValues.toStringValue(it) }
         super.parseFromJson(obj)
         if (obj.contains("private_key")) private_key = obj.string("private_key")
         if (obj.contains("peers") && obj.isArray("peers")) {
@@ -771,6 +776,7 @@ class WireGuard : Outbound("wireguard") {
     override fun exportToJson(): JsonObject {
         val obj = JsonObject()
         obj["type"] = "wireguard"
+        if (profileDns.isNotEmpty()) obj["alink_profile_dns"] = JsonValues.stringArray(profileDns)
         if (name.isNotEmpty()) obj["tag"] = name
         obj.merge(dial.exportToJson())
         writeFields(obj, "worker_count")
@@ -825,7 +831,7 @@ class WireGuard : Outbound("wireguard") {
     override fun displayAddress(): String = Hosts.displayAddress(peer.address, peer.port)
 
     /** wireguard::DisplayType. */
-    override fun displayType(): String = "WireGuard"
+    override fun displayType(): String = if (enable_amnezia) "AmneziaWG" else "WireGuard"
 
     /** wireguard::GetSecurity. */
     override fun security(): SecurityInfo = SecurityInfo("Encrypted", if (enable_amnezia) "AmneziaWG" else "", SecurityLevel.Secure)

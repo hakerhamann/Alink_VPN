@@ -139,19 +139,22 @@ class MainActivity : ThemedActivity(),
         })
 
         if (savedInstanceState == null) {
-            displayFragmentWithId(R.id.nav_configuration)
+            displayFragmentWithId(R.id.nav_home)
         } else {
             currentMainFragment =
                 supportFragmentManager.findFragmentById(R.id.fragment_holder) as? ToolbarFragment
         }
         onBackPressedDispatcher.addCallback {
-            if (supportFragmentManager.findFragmentById(R.id.fragment_holder) is ConfigurationFragment) {
+            if (supportFragmentManager.findFragmentById(R.id.fragment_holder) is AlinkHomeFragment) {
                 moveTaskToBack(true)
             } else {
-                displayFragmentWithId(R.id.nav_configuration)
+                displayFragmentWithId(R.id.nav_home)
             }
         }
 
+        binding.alinkNavigation.setOnItemSelectedListener { item ->
+            displayFragmentWithId(item.itemId)
+        }
         binding.fab.setOnClickListener { toggleService() }
         binding.stats.setOnClickListener { if (DataStore.serviceState.connected) binding.stats.testConnection() }
         binding.stats.setOnLongClickListener {
@@ -374,7 +377,7 @@ class MainActivity : ThemedActivity(),
         showWhenConnected: Boolean,
         animate: Boolean,
     ) {
-        val showControls = fragment is ConfigurationFragment
+        val showControls = false
         binding.stats.useExternalScrollDriver = fragment is ConfigurationFragment
         binding.stats.syncMainControls(
             showControls,
@@ -411,6 +414,8 @@ class MainActivity : ThemedActivity(),
 
     fun displayFragmentWithId(@IdRes id: Int): Boolean {
         when (id) {
+            R.id.nav_home -> displayFragment(AlinkHomeFragment())
+            R.id.nav_policy -> displayFragment(AlinkPolicyFragment())
             R.id.nav_configuration -> {
                 displayFragment(ConfigurationFragment())
             }
@@ -431,7 +436,8 @@ class MainActivity : ThemedActivity(),
 
             else -> return false
         }
-        navigation.menu.findItem(id).isChecked = true
+        navigation.menu.findItem(id)?.isChecked = true
+        binding.alinkNavigation.menu.findItem(id)?.isChecked = true
         return true
     }
 
@@ -446,6 +452,7 @@ class MainActivity : ThemedActivity(),
         when (val fragment = currentMainFragment ?: supportFragmentManager.findFragmentById(R.id.fragment_holder)) {
             is RouteFragment -> fragment.onServiceStateChanged()
             is DashboardFragment -> fragment.onServiceStateChanged()
+            is AlinkHomeFragment -> fragment.refresh()
         }
 
         binding.fab.changeState(state, DataStore.serviceState, animate)
@@ -549,18 +556,27 @@ class MainActivity : ThemedActivity(),
         isAnchorViewLayoutListenerEnabled = true
     }
 
+    var alinkProfileName: String? = null
+        private set
+    var alinkTraffic = SpeedDisplayData()
+        private set
+
     override fun stateChanged(state: BaseService.State, profileName: String?, msg: String?) {
+        alinkProfileName = profileName
+        if (!state.started) alinkTraffic = SpeedDisplayData()
         changeState(state, msg, true)
     }
 
     val connection = SagerConnection(SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND, true)
-    override fun onServiceConnected(service: ISagerNetService) = changeState(
-        try {
+    override fun onServiceConnected(service: ISagerNetService) {
+        val state = try {
+            alinkProfileName = service.profileName
             BaseService.State.values()[service.state]
         } catch (_: RemoteException) {
             BaseService.State.Idle
         }
-    )
+        changeState(state)
+    }
 
     override fun onServiceDisconnected() = changeState(BaseService.State.Idle)
     override fun onBinderDied() {
@@ -575,8 +591,16 @@ class MainActivity : ThemedActivity(),
     private val firstStart = FirstStartPrompts(this)
     private val wifiFlow = WifiPermissionFlow(this)
 
-    private fun toggleService() {
-        if (DataStore.serviceState.canStop) SagerNet.stopService() else startFromUi()
+    internal fun toggleService() {
+        if (DataStore.serviceState.canStop) {
+            SagerNet.stopService()
+            return
+        }
+        if (DataStore.serviceState == BaseService.State.Stopping) return
+        lifecycleScope.launch {
+            val selected = withContext(Dispatchers.IO) { AlinkProfiles.prepareSelection() }
+            if (selected) startFromUi() else snackbar(R.string.alink_no_profiles).show()
+        }
     }
 
     /** Wi-Fi rules of the routing profile the selected profile starts with ask for location access once before a start from here. */
@@ -615,6 +639,8 @@ class MainActivity : ThemedActivity(),
     // may NOT called when app is in background
     // ONLY do UI update here, write DB in bg process
     override fun cbSpeedUpdate(stats: SpeedDisplayData) {
+        alinkTraffic = stats
+        (currentMainFragment as? AlinkHomeFragment)?.refresh()
         binding.stats.updateSpeed(stats.txRateProxy, stats.rxRateProxy)
     }
 

@@ -141,6 +141,9 @@ class BaseService {
 
         fun changeState(s: State, msg: String? = null) {
             if (state == s && msg == null) return
+            if (s == State.Connected && state != State.Connected) {
+                DataStore.alinkConnectedSince = android.os.SystemClock.elapsedRealtime()
+            }
             state = s
             DataStore.serviceState = s
             binder.stateChanged(s, msg)
@@ -509,6 +512,11 @@ class BaseService {
 
                 if (!startInPlace) {
                     try {
+                        (this@Interface as? VpnService)?.releaseTraffic()
+                    } catch (error: Throwable) {
+                        recordCleanupFailure("traffic-guard", error)
+                    }
+                    try {
                         data.notification?.destroy()
                     } catch (error: Throwable) {
                         recordCleanupFailure("notification-destroy", error)
@@ -721,6 +729,12 @@ class BaseService {
             }
             data.connectingJob = CoroutineScope(Dispatchers.Main).launch {
                 try {
+                    withContext(coreDispatcher) {
+                        (this@Interface as? VpnService)?.let { vpn ->
+                            DataStore.vpnService = vpn
+                            vpn.holdTraffic()
+                        }
+                    }
                     preInit()
                     withContext(coreDispatcher) { proxy.init() }
                     DataStore.currentProfile = profile.id

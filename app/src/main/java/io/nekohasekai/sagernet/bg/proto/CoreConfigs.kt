@@ -1,5 +1,8 @@
 package io.nekohasekai.sagernet.bg.proto
 
+import io.nekohasekai.sagernet.R
+import io.nekohasekai.sagernet.ktx.app
+import io.nekohasekai.sagernet.route.AlinkRouting
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.database.ProxyGroup
@@ -32,7 +35,7 @@ object CoreConfigs {
      * Stored profiles by id, each row read and parsed once per generation, with their groups. A profile whose endpoint
      * source supplies an address is handed out as a clone dialing it (generateEndpointApply).
      */
-    private class DatabaseProfiles : ProfileProvider {
+    private class DatabaseProfiles(private val enforcePolicy: Boolean = false) : ProfileProvider {
         private val rows = HashMap<Long, ProxyEntity?>()
         private val groups = HashMap<Long, ProfileGroup?>()
         private val applied = HashMap<Long, Outbound?>()
@@ -41,12 +44,18 @@ object CoreConfigs {
 
         override fun get(id: Long): Outbound? {
             if (id in applied) return applied[id]
-            return row(id)?.let { EndpointSources.apply(it) }.also { applied[id] = it }
+            return row(id)?.let { EndpointSources.apply(it) }
+                ?.takeIf { !enforcePolicy || AlinkRouting.canTunnel(it) }
+                .also { applied[id] = it }
         }
 
         override fun groupOf(id: Long): ProfileGroup? {
             val groupId = row(id)?.groupId ?: return null
-            return groups.getOrPut(groupId) { CoreConfigs.group(groupId) }
+            return groups.getOrPut(groupId) {
+                CoreConfigs.group(groupId)?.let {
+                    if (enforcePolicy) ProfileGroup(-1L, -1L, it.name) else it
+                }
+            }
         }
     }
 
@@ -55,7 +64,8 @@ object CoreConfigs {
         routing: RoutingInput = RoutingInput.DEFAULT,
         settings: GeneratorSettings = SettingsMapper.generatorSettings(),
         dns: RouteDns? = null,
-    ): ConfigGenerator = ConfigGenerator(DatabaseProfiles(), settings, SettingsMapper.buildContext(dns), routing)
+        enforcePolicy: Boolean = false,
+    ): ConfigGenerator = ConfigGenerator(DatabaseProfiles(enforcePolicy), settings, SettingsMapper.buildContext(dns), routing)
 
     /**
      * The main config of [profile]; throws with the generator's message when it cannot be built. [deferRuleSets]
@@ -67,14 +77,30 @@ object CoreConfigs {
         profile: ProxyEntity,
         deferRuleSets: Boolean = false,
         ports: PortLease? = null,
-        route: RouteProfile = RouteManager.routeFor(profile.groupId),
+        route: RouteProfile = AlinkRouting.profile(profile.outbound),
     ): GeneratedConfig {
-        val (landing, front, groupName) = groupProxies(profile.groupId)
+        require(AlinkRouting.canTunnel(profile.outbound)) { app.getString(R.string.alink_policy_profile_invalid) }
+        val groupName = group(profile.groupId)?.name.orEmpty()
         val routing = SettingsMapper.routingInput(route)
         val dns = routing.profile?.activeDns()
-        val settings = SettingsMapper.generatorSettings(dns).copy(deferRuleSets = deferRuleSets)
+        val settings = SettingsMapper.generatorSettings(dns).copy(
+            deferRuleSets = deferRuleSets,
+            vpnMode = true,
+            ipv6Enabled = true,
+            bypassLan = false,
+            enableTunRouting = false,
+            perAppEnabled = false,
+            httpProxyEnabled = false,
+            customInboundJson = "",
+            inboundAddress = "127.0.0.1",
+            adblockEnable = false,
+            ntpEnabled = false,
+            clashApiEnabled = false,
+            apiPort = -9091,
+            exitThrough = io.nekohasekai.sagernet.outbound.config.ExitThrough.SERVER,
+        )
         val generated = EndpointSources.scope {
-            generator(routing, settings, dns).build(profile.id, landing, front, ports, groupName)
+            generator(routing, settings, dns, enforcePolicy = true).build(profile.id, -1L, -1L, ports, groupName)
         }
         if (!generated.ok) error(generated.error ?: "config generation failed")
         return generated

@@ -144,7 +144,7 @@ object SettingsMapper {
      * the routing profile's own DNS, when given. TLS spoof is never mapped (decision D8).
      */
     fun buildContext(dns: RouteDns? = null): BuildContext = BuildContext(
-        skipCert = DataStore.skipCert,
+        skipCert = false,
         utlsFingerprint = DataStore.utlsFingerprint,
         muxDefaultOn = DataStore.muxDefaultOn,
         muxProtocol = DataStore.muxProtocol,
@@ -195,13 +195,14 @@ object SettingsMapper {
 
         private fun load(gid: Long): SelectorGroup? {
             val group = (if (gid > 0) SagerDatabase.groupDao.getById(gid) else null) ?: return null
-            val members = SagerDatabase.proxyDao.getByGroup(gid).map {
-                SelectorMember(it.id, it.outbound, it.latency, it.latencyAt, it.testCountry.orEmpty())
+            val excluded = DataStore.configurationStore.getStringList("alink_excluded", emptyList()).toHashSet()
+            val members = SagerDatabase.proxyDao.getByGroup(gid).filter {
+                it.id.toString() !in excluded && io.nekohasekai.sagernet.route.AlinkRouting.canTunnel(it.outbound)
+            }.map {
+                val quality = io.nekohasekai.sagernet.bg.test.AlinkRegionRunner.quality(it.id)
+                SelectorMember(it.id, it.outbound, it.latency, it.latencyAt, it.testCountry.orEmpty(), quality)
             }
-            val landing = group.landingProxyId.takeIf { it > 0 } ?: -1L
-            val front = group.frontProxyId.takeIf { it > 0 } ?: -1L
-            fun outbound(id: Long): Outbound? = if (id > 0) SagerDatabase.proxyDao.getById(id)?.outbound else null
-            return SelectorGroup(group.id, group.name, landing, front, outbound(landing), outbound(front), members)
+            return SelectorGroup(group.id, group.name, -1L, -1L, null, null, members)
         }
     }
 

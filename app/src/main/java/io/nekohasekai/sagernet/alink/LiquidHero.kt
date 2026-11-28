@@ -152,6 +152,7 @@ internal class LiquidTraffic(context: Context) : View(context) {
     private val left = RadialGradient(0f, 0f, 1f, rgb(0x88f58c3f), Color.TRANSPARENT, Shader.TileMode.CLAMP)
     private val right = RadialGradient(0f, 0f, 1f, rgb(0x7358e4ff), Color.TRANSPARENT, Shader.TileMode.CLAMP)
     private val lightTransform = Matrix()
+    private val edgeTransform = Matrix()
     private val leftEdge = LinearGradient(-.02f, 0f, .56f, 0f,
         intArrayOf(0x66ed8d52, 0xffffc499.toInt(), 0x66ffcb9c, 0x00000000), null, Shader.TileMode.CLAMP)
     private val rightEdge = LinearGradient(.44f, 0f, 1.03f, 0f,
@@ -189,18 +190,23 @@ internal class LiquidTraffic(context: Context) : View(context) {
         else -> .24f
     }
 
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        edgeTransform.setScale(w.toFloat(), h.toFloat())
+        leftEdge.setLocalMatrix(edgeTransform)
+        rightEdge.setLocalMatrix(edgeTransform)
+    }
+
     override fun onDraw(canvas: Canvas) {
         canvas.save()
-        canvas.scale(width.toFloat(), height.toFloat())
-        canvas.translate(tiltX * .013f, tiltY * .033f)
+        canvas.translate(tiltX * .013f * width, tiltY * .033f * height)
         flow(canvas, false, ru, leftEdge, left, AlinkPalette.copper)
         flow(canvas, true, global, rightEdge, right, AlinkPalette.cyan)
-        paint.shader = null; paint.style = Paint.Style.STROKE; paint.strokeWidth = .0017f
-        paint.color = rgb(0x91b8bec9)
-        strand.reset(); strand.moveTo(.05f, .255f); strand.lineTo(.174f, .255f)
-        strand.quadTo(.194f, .255f, .208f, .285f); strand.lineTo(.241f, .36f)
-        strand.moveTo(.951f, .255f); strand.lineTo(.826f, .255f)
-        strand.quadTo(.807f, .255f, .793f, .285f); strand.lineTo(.762f, .36f)
+        paint.shader = null; paint.style = Paint.Style.STROKE; paint.strokeWidth = maxOf(1f, width * .0019f)
+        paint.color = rgb(0xaab8bec9)
+        strand.reset(); strand.moveTo(.05f * width, .255f * height); strand.lineTo(.174f * width, .255f * height)
+        strand.quadTo(.194f * width, .255f * height, .208f * width, .285f * height); strand.lineTo(.241f * width, .36f * height)
+        strand.moveTo(.951f * width, .255f * height); strand.lineTo(.826f * width, .255f * height)
+        strand.quadTo(.807f * width, .255f * height, .793f * width, .285f * height); strand.lineTo(.762f * width, .36f * height)
         canvas.drawPath(strand, paint)
         canvas.restore()
     }
@@ -210,29 +216,29 @@ internal class LiquidTraffic(context: Context) : View(context) {
 
     private fun flow(canvas: Canvas, side: Boolean, strength: Float, edge: Shader, glow: Shader, color: Int) {
         val step = if (quality == LiquidQuality.ECO) 12 else 24
-        fun xpos(u: Float) = if (side) 1.035f - u * .58f else -.035f + u * .58f
+        fun xpos(u: Float) = (if (side) 1.035f - u * .58f else -.035f + u * .58f) * width
         fun wave(u: Float) = (.019f + .048f * sin(PI.toFloat() * u)) * (.83f + .23f * strength)
         band.reset()
         for (i in 0..step) {
             val u = i.toFloat() / step
-            val x = xpos(u); val y = height(u, side) - wave(u)
+            val x = xpos(u); val y = (height(u, side) - wave(u)) * height
             if (i == 0) band.moveTo(x, y) else band.lineTo(x, y)
         }
         for (i in step downTo 0) {
             val u = i.toFloat() / step
-            band.lineTo(xpos(u), height(u, side) + wave(u))
+            band.lineTo(xpos(u), (height(u, side) + wave(u)) * height)
         }
         band.close()
         if (strength > .025f) {
-            lightTransform.setScale(.34f, .30f)
-            lightTransform.postTranslate(if (side) .84f else .16f, .61f)
+            lightTransform.setScale(.34f * width, .29f * height)
+            lightTransform.postTranslate((if (side) .84f else .16f) * width, .60f * height)
             glow.setLocalMatrix(lightTransform)
-            paint.shader = glow; paint.style = Paint.Style.FILL; paint.alpha = (strength * 177).toInt()
-            canvas.drawRect(0f, .25f, 1f, .91f, paint)
+            paint.shader = glow; paint.style = Paint.Style.FILL; paint.alpha = (strength * 120).toInt()
+            canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
         }
         paint.shader = if (strength > .035f) edge else null
         paint.color = if (strength > .035f) Color.WHITE else rgb(0xff52697e)
-        paint.style = Paint.Style.FILL; paint.alpha = (9 + 68 * strength).toInt()
+        paint.style = Paint.Style.FILL; paint.alpha = (7 + 99 * strength).toInt()
         canvas.drawPath(band, paint)
         paint.style = Paint.Style.STROKE
         for (line in 0..(if (quality == LiquidQuality.ECO) 2 else 6)) {
@@ -240,11 +246,16 @@ internal class LiquidTraffic(context: Context) : View(context) {
             for (i in 0..step) {
                 val u = i.toFloat() / step
                 val d = (line - 1.7f) * .29f * wave(u)
-                val v = height(u, side) + d + .011f * sin(u * 15 + line * .52f)
+                val v = (height(u, side) + d + .011f * sin(u * 15 + line * .52f)) * height
                 if (i == 0) strand.moveTo(xpos(u), v) else strand.lineTo(xpos(u), v)
             }
-            paint.strokeWidth = if (line == 2) .0065f else .0017f
-            paint.alpha = (if (line == 2) 30 + 219 * strength else 14 + strength * 132).toInt()
+            if (line == 2 && strength > .12f) {
+                paint.strokeWidth = width * .017f
+                paint.alpha = (strength * 84).toInt()
+                canvas.drawPath(strand, paint)
+            }
+            paint.strokeWidth = width * if (line == 2) .0065f else .00165f
+            paint.alpha = (if (line == 2) 23 + 232 * strength else 12 + strength * 162).toInt()
             canvas.drawPath(strand, paint)
         }
         if (!animated || strength < .25f) return
@@ -254,7 +265,8 @@ internal class LiquidTraffic(context: Context) : View(context) {
             val u = (i * .618034f + phase * (.095f + activity * .14f) * (if (side) 1.1f else 1f)) % 1f
             val offset = (((i * .3567f) % 1f) - .5f) * wave(u) * 2.6f
             paint.color = alpha(if (i % 4 == 0) Color.WHITE else color, (strength * (120 + i % 7 * 17)).toInt())
-            canvas.drawCircle(xpos(u), height(u, side) + offset, if (i % 5 == 0) .0038f else .0020f, paint)
+            canvas.drawCircle(xpos(u), (height(u, side) + offset) * height,
+                width * if (i % 5 == 0) .0038f else .0020f, paint)
         }
     }
 }

@@ -23,7 +23,6 @@ import kotlin.math.roundToInt
 
 internal object AlinkPalette {
     val base = rgb(0xff090a0e)
-    val navigation = rgb(0xff090b11)
     val panel = rgb(0xff161b25)
     val raised = rgb(0xff1c2636)
     val edge = rgb(0xff56697c)
@@ -36,7 +35,6 @@ internal object AlinkPalette {
     val mint = rgb(0xff77f0ae)
     val amber = rgb(0xffffc375)
     val error = rgb(0xffff7e87)
-    val darkInk = base
 }
 
 internal class AlinkSurface(private val context: Context) {
@@ -66,10 +64,6 @@ internal class AlinkSurface(private val context: Context) {
         glassSurfaces[this] = Unit
         light(lightFrame)
     }
-
-    fun actionBackground(color: Int, radius: Int, border: Int? = null): android.graphics.drawable.Drawable =
-        glass(if (radius == 0) LiquidShape.DROP else LiquidShape.PANEL,
-            border ?: if (color == AlinkPalette.raised) AlinkPalette.cyan else AlinkPalette.titanium, press = true)
 
     fun column() = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     fun row() = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }

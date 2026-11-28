@@ -796,14 +796,16 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
         ServerFilter.entries.zip(listOf(R.string.alink_auto_route, R.string.alink_ref_favorites, R.string.alink_ref_servers_all))
             .forEachIndexed { index, (filter, title) ->
                 val active = serverFilter == filter
-                val item = text(getString(title), 12, if (active) AlinkPalette.darkInk else AlinkPalette.ink, active).apply {
+                val item = text(getString(title), 12, if (active) AlinkPalette.cyan else AlinkPalette.ink, active).apply {
                     gravity = Gravity.CENTER
                     minimumHeight = dp(48)
                     setPadding(dp(4), dp(4), dp(4), dp(4))
-                    background = actionBackground(if (active) AlinkPalette.cyan else AlinkPalette.panel, 12, AlinkPalette.edge)
+                    background = glass(LiquidShape.CHIP, if (active) AlinkPalette.cyan else AlinkPalette.titanium,
+                        strong = active, press = true).apply { intensity = if (active) .6f else .1f }
                     isSelected = active
                     isFocusable = true
                     setOnClickListener {
+                        performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
                         serverFilter = filter
                         if (filter == ServerFilter.AUTO && !automatic && !locked) setRoute(null)
                         else drawPage()

@@ -117,6 +117,10 @@ internal class LivingCore(context: Context) : View(context) {
             vertices[j++] = ox + size * (u + (u - .5f) * (.019f * breathing - .10f * localPress) + flex * .012f + x * (v - .5f) * .035f)
             vertices[j++] = oy + size * (v + (v - .5f) * (.018f * breathing - .07f * localPress) + y * (u - .5f) * .024f)
         }
+        if (quality == LiquidQuality.ECO) {
+            canvas.drawBitmapMesh(relief, step, step, vertices, 0, null, 0, paint)
+            return
+        }
         val layer = canvas.saveLayer(0f, 0f, w, h, null)
         canvas.drawBitmapMesh(relief, step, step, vertices, 0, null, 0, paint)
         lens(canvas, blue, w * (.71f + x * .17f), h * (.58f + y * .15f), size * .41f, (surfaceLight * 165).toInt())

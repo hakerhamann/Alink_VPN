@@ -172,7 +172,7 @@ internal class LiquidDashboard(
             }
             metric(R.string.liquid_download, AlinkIcon.DOWNLOAD, rx, AlinkPalette.copper)
             metric(R.string.liquid_upload, AlinkIcon.ARROW_UP, tx, AlinkPalette.copper)
-            metric(R.string.alink_ref_latency, AlinkIcon.SIGNAL, ping, AlinkPalette.titanium)
+            metric(R.string.liquid_latency, AlinkIcon.SIGNAL, ping, AlinkPalette.titanium)
         }
         val duration = ui.column().apply {
             gravity = Gravity.CENTER_HORIZONTAL

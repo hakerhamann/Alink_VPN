@@ -10,6 +10,7 @@
     <string name="liquid_ending">Завершаем сеанс VPN</string>
     <string name="liquid_download">Загрузка</string>
     <string name="liquid_upload">Отдача</string>
+    <string name="liquid_latency">Задержка</string>
     <string name="liquid_duration">Длительность</string>
     <string name="liquid_leak">Защита от утечек</string>
     <string name="liquid_lockdown">Блокировка без VPN</string>

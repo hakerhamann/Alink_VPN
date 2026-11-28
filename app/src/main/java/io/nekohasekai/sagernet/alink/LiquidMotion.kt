@@ -75,6 +75,9 @@ internal class SpatialMotionController(
     private var scheduled = false
     private var listening = false
     private var last = 0L
+    private var lastVsync = 0L
+    private var slowFrames = 0
+    private var adaptiveEco = false
     private var zeroX = 0f
     private var zeroY = 0f
     private var calibrated = false
@@ -98,6 +101,8 @@ internal class SpatialMotionController(
         if (visible) return
         visible = true
         calibrated = false
+        slowFrames = 0
+        adaptiveEco = false
         ContextCompat.registerReceiver(context, powerChanges, IntentFilter().apply {
             addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
             addAction(Intent.ACTION_SCREEN_OFF)
@@ -120,7 +125,7 @@ internal class SpatialMotionController(
     fun refresh() {
         val saver = power?.isPowerSaveMode == true
         val hot = Build.VERSION.SDK_INT >= 29 && (power?.currentThermalStatus ?: 0) >= PowerManager.THERMAL_STATUS_SEVERE
-        frame.quality = LiquidQuality.choose(settings.quality, saver, hot, lowRam)
+        frame.quality = LiquidQuality.choose(settings.quality, saver, hot, lowRam || adaptiveEco)
         val enabled = visible && power?.isInteractive != false && ValueAnimator.areAnimatorsEnabled()
         frame.animated = enabled && settings.ornaments
         val useSensor = enabled && settings.tilt && frame.quality != LiquidQuality.ECO && sensor != null
@@ -140,6 +145,7 @@ internal class SpatialMotionController(
             choreographer.removeFrameCallback(this)
             scheduled = false
             last = 0L
+            lastVsync = 0L
         } else if (!scheduled) {
             scheduled = true
             choreographer.postFrameCallback(this)
@@ -148,6 +154,15 @@ internal class SpatialMotionController(
     }
 
     override fun doFrame(frameTimeNanos: Long) {
+        if (lastVsync != 0L && frame.quality == LiquidQuality.BALANCED && frame.animated) {
+            val lagged = frameTimeNanos - lastVsync > 43_000_000L
+            slowFrames = (slowFrames + if (lagged) 1 else -1).coerceIn(0, 10)
+            if (slowFrames == 10 && settings.quality == LiquidQuality.AUTO) {
+                adaptiveEco = true
+                refresh()
+            }
+        }
+        lastVsync = frameTimeNanos
         val period = 1_000_000_000L / frame.quality.frames
         val delta = frameTimeNanos - last
         if (last == 0L || delta + 1_000_000 >= period) {

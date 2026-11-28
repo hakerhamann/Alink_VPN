@@ -80,7 +80,7 @@ internal class LiquidGlass(
     }
 
     fun light(frame: LiquidFrame) {
-        val phase = if (frame.animated) sin(frame.time * .52f) else 0f
+        val phase = if (frame.animated && strong && frame.quality != LiquidQuality.ECO) sin(frame.time * .52f) else 0f
         if (viewX == frame.x && viewY == frame.y && wave == phase) return
         viewX = frame.x; viewY = frame.y; wave = phase
         invalidateSelf()

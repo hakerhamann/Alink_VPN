@@ -10,7 +10,7 @@
     <string name="liquid_ending">Ending the VPN session</string>
     <string name="liquid_download">Download</string>
     <string name="liquid_upload">Upload</string>
-    <string name="liquid_latency">VPS response</string>
+    <string name="liquid_latency">Latency</string>
     <string name="liquid_duration">Duration</string>
     <string name="liquid_leak">Leak protection</string>
     <string name="liquid_lockdown">Block without VPN</string>
@@ -81,5 +81,4 @@
     <string name="alink_journal_copied">Journal copied</string>
     <string name="alink_journal_copied_partial">Copied the newest events that fit in the clipboard</string>
     <string name="alink_journal_copy_failed">Could not copy the journal</string>
-    <string name="liquid_global_route_latency">GLOBAL route</string>
 </resources>

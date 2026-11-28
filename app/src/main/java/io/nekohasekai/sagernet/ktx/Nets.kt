@@ -34,8 +34,6 @@ import java.net.Socket
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.net.ssl.SSLContext
-import javax.net.ssl.TrustManagerFactory
-import javax.net.ssl.X509TrustManager
 
 const val LOCALHOST = "127.0.0.1"
 
@@ -277,32 +275,12 @@ fun appHttpClient(viaProxy: Boolean, timeoutSeconds: Long = 30): OkHttpClient =
 
 /** Managed ALink profiles bind their mixed inbound to loopback. Keep every sample inside the current VPN. */
 internal fun liveTunnelHttpClient(): OkHttpClient =
-    appHttpClientBuilder(true, 3, loopback = true).foregroundProbe().build()
-
-/** Uses a numeric CONNECT target with the VPS's TLS service name and the platform trust store. */
-internal fun vpsTunnelHttpClient(address: String, serviceName: String): OkHttpClient {
-    val verifier = OkHttpClient().hostnameVerifier
-    val trust = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm()).apply {
-        init(null as java.security.KeyStore?)
-    }.trustManagers.filterIsInstance<X509TrustManager>().single()
-    val tls = SSLContext.getInstance("TLS").apply { init(null, arrayOf(trust), null) }
-    val baseSpec = if (DataStore.appTLSVersion == "1.3") {
-        ConnectionSpec.Builder(ConnectionSpec.RESTRICTED_TLS).tlsVersions(TlsVersion.TLS_1_3).build()
-    } else ConnectionSpec.MODERN_TLS
-    return appHttpClientBuilder(true, 3, loopback = true).foregroundProbe()
-        .sslSocketFactory(ServiceNameSocketFactory(tls.socketFactory, serviceName), trust)
-        // The factory supplied SNI. Older Android OkHttp adapters would otherwise overwrite it with the URL's IP.
-        .connectionSpecs(listOf(ConnectionSpec.Builder(baseSpec).supportsTlsExtensions(false).build()))
-        .hostnameVerifier { host, session -> host == address && verifier.verify(serviceName, session) }
+    appHttpClientBuilder(true, 3, loopback = true)
+        .callTimeout(3, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(false)
+        .followRedirects(false)
+        .followSslRedirects(false)
         .build()
-}
-
-private fun OkHttpClient.Builder.foregroundProbe(): OkHttpClient.Builder = this
-    .callTimeout(3, TimeUnit.SECONDS)
-    .protocols(listOf(Protocol.HTTP_1_1))
-    .retryOnConnectionFailure(false)
-    .followRedirects(false)
-    .followSslRedirects(false)
 
 private fun appHttpClientBuilder(
     viaProxy: Boolean,

@@ -78,7 +78,6 @@ import io.nekohasekai.sagernet.update.UpdateScheduler
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -134,7 +133,7 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
     private var changing = false
     private var healthy = false
     private var hasCheckedHealth = false
-    private var vpsLatency: VpsTunnelLatency.Reading? = null
+    private var tunnelLatency: Int? = null
     private var receiveBps = -1L
     private var sendBps = -1L
     private var connectedAt = 0L
@@ -251,7 +250,7 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
                         if (state.connected && it.selectedId != selector.selectedId) {
                             healthy = false
                             hasCheckedHealth = false
-                            vpsLatency = null
+                            tunnelLatency = null
                             healthGeneration++
                             switching = selector.selectedId > 0
                             resetDirections()
@@ -293,29 +292,21 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 liveLatencyTarget.collectLatest { generation ->
                     if (generation == null) return@collectLatest
-                    coroutineScope {
-                        launch {
-                            VpsTunnelLatency.sample { latency ->
-                                if (generation != healthGeneration || page != Page.TUNNEL || !state.connected) return@sample
-                                vpsLatency = latency
-                                updateTunnel()
-                            }
+                    var failures = 0
+                    TunnelHealthProbe.sample { reading ->
+                        if (generation != healthGeneration || page != Page.TUNNEL || !state.connected) return@sample
+                        tunnelLatency = reading.millis
+                        if (reading.reachable) {
+                            failures = 0
+                            hasCheckedHealth = true
+                            healthy = true
+                            switching = false
+                        } else if (++failures >= 3) {
+                            hasCheckedHealth = true
+                            healthy = false
+                            switching = false
                         }
-                        var failures = 0
-                        TunnelHealthProbe.sample { latency ->
-                            if (generation != healthGeneration || page != Page.TUNNEL || !state.connected) return@sample
-                            if (latency != null) {
-                                failures = 0
-                                hasCheckedHealth = true
-                                healthy = true
-                                switching = false
-                            } else if (++failures >= 3) {
-                                hasCheckedHealth = true
-                                healthy = false
-                                switching = false
-                            }
-                            updateTunnel()
-                        }
+                        updateTunnel()
                     }
                 }
             }
@@ -377,7 +368,7 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
 
     override fun onPause() {
         healthGeneration++
-        vpsLatency = null
+        tunnelLatency = null
         liveLatencyTarget.value = null
         motion.stop()
         super.onPause()
@@ -443,7 +434,7 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
         }
         if (page == Page.TUNNEL && target != Page.TUNNEL) {
             healthGeneration++
-            vpsLatency = null
+            tunnelLatency = null
             liveLatencyTarget.value = null
         }
         val animate = target != page && liquidSettings.ornaments && ValueAnimator.areAnimatorsEnabled() &&
@@ -648,7 +639,7 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
             profileCount = profiles.size,
             receiving = if (running) receiveBps else 0L,
             sending = if (running) sendBps else 0L,
-            ping = vpsLatency.takeIf { running },
+            ping = tunnelLatency.takeIf { running },
             seconds = duration,
             ru = directions[LiquidDirection.RU]?.health ?: DirectionHealth.UNKNOWN,
             global = directions[LiquidDirection.GLOBAL]?.health ?: DirectionHealth.UNKNOWN,
@@ -1746,7 +1737,7 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
         if (changed) {
             healthy = false
             hasCheckedHealth = false
-            vpsLatency = null
+            tunnelLatency = null
             receiveBps = -1
             sendBps = -1
             healthGeneration++

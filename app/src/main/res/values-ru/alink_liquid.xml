@@ -10,7 +10,7 @@
     <string name="liquid_ending">Завершаем сеанс VPN</string>
     <string name="liquid_download">Загрузка</string>
     <string name="liquid_upload">Отдача</string>
-    <string name="liquid_latency">Отклик VPS</string>
+    <string name="liquid_latency">Задержка</string>
     <string name="liquid_duration">Длительность</string>
     <string name="liquid_leak">Защита от утечек</string>
     <string name="liquid_lockdown">Блокировка без VPN</string>
@@ -83,5 +83,4 @@
     <string name="alink_journal_copied">Журнал скопирован</string>
     <string name="alink_journal_copied_partial">Скопированы последние события, которые поместились в буфер</string>
     <string name="alink_journal_copy_failed">Не удалось скопировать журнал</string>
-    <string name="liquid_global_route_latency">Маршрут GLOBAL</string>
 </resources>

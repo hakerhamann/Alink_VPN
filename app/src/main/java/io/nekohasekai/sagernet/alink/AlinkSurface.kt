@@ -2,18 +2,15 @@ package io.nekohasekai.sagernet.alink
 
 import android.animation.ValueAnimator
 import android.content.Context
-import android.content.res.ColorStateList
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
-import android.graphics.RadialGradient
-import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.RippleDrawable
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -21,22 +18,24 @@ import android.widget.TextView
 import androidx.core.content.res.ResourcesCompat
 import androidx.core.graphics.PathParser
 import io.nekohasekai.sagernet.R
+import java.util.WeakHashMap
 import kotlin.math.roundToInt
 
 internal object AlinkPalette {
-    val base = 0xff07111d.toInt()
-    val backdrop = 0xff0c1c2a.toInt()
-    val navigation = 0xff091825.toInt()
-    val panel = 0xff112435.toInt()
-    val raised = 0xff162c3d.toInt()
-    val edge = 0xff274154.toInt()
-    val ink = 0xfff3f8fc.toInt()
-    val muted = 0xff90a8b8.toInt()
-    val dim = 0xff627c8c.toInt()
-    val cyan = 0xff00e2ee.toInt()
-    val mint = 0xff12d78e.toInt()
-    val amber = 0xffffbe4b.toInt()
-    val error = 0xffff6775.toInt()
+    val base = rgb(0xff090a0e)
+    val navigation = rgb(0xff090b11)
+    val panel = rgb(0xff161b25)
+    val raised = rgb(0xff1c2636)
+    val edge = rgb(0xff56697c)
+    val ink = rgb(0xfff5f2f3)
+    val muted = rgb(0xffb5bcc8)
+    val dim = rgb(0xff8193ab)
+    val titanium = rgb(0xffbecce6)
+    val copper = rgb(0xfff1ac84)
+    val cyan = rgb(0xff74e5ff)
+    val mint = rgb(0xff77f0ae)
+    val amber = rgb(0xffffc375)
+    val error = rgb(0xffff7e87)
     val darkInk = base
 }
 
@@ -52,13 +51,25 @@ internal class AlinkSurface(private val context: Context) {
         if (border != null) setStroke(dp(1), border)
     }
 
-    fun backdrop() = GradientDrawable(
-        GradientDrawable.Orientation.TL_BR, intArrayOf(AlinkPalette.base, AlinkPalette.backdrop),
-    )
+    private val glassSurfaces = WeakHashMap<LiquidGlass, Unit>()
+    private var lightFrame = LiquidFrame()
 
-    fun actionBackground(color: Int, radius: Int, border: Int? = null) = RippleDrawable(
-        ColorStateList.valueOf(0x3000e2ee), box(color, radius, border), box(Color.WHITE, radius),
-    )
+    fun light(frame: LiquidFrame) {
+        lightFrame = frame
+        glassSurfaces.keys.forEach { surface ->
+            if ((surface.callback as? View)?.isShown == true) surface.light(frame)
+        }
+    }
+
+    fun glass(shape: LiquidShape = LiquidShape.PANEL, tint: Int = AlinkPalette.titanium,
+              strong: Boolean = false, press: Boolean = false) = LiquidGlass(shape, tint, strong, press).apply {
+        glassSurfaces[this] = Unit
+        light(lightFrame)
+    }
+
+    fun actionBackground(color: Int, radius: Int, border: Int? = null): android.graphics.drawable.Drawable =
+        glass(if (radius == 0) LiquidShape.DROP else LiquidShape.PANEL,
+            border ?: if (color == AlinkPalette.raised) AlinkPalette.cyan else AlinkPalette.titanium, press = true)
 
     fun column() = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     fun row() = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
@@ -83,23 +94,18 @@ internal class AlinkSurface(private val context: Context) {
             contentDescription = label
             minimumWidth = dp(48)
             minimumHeight = dp(48)
-            background = actionBackground(Color.TRANSPARENT, 24)
+            background = glass(LiquidShape.DROP, press = true)
             isFocusable = true
-            setOnClickListener { click() }
+            setOnClickListener { performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY); click() }
         }
 
     fun button(value: CharSequence, primary: Boolean = false, click: () -> Unit): TextView =
-        text(value, 15, if (primary) AlinkPalette.darkInk else AlinkPalette.ink, true).apply {
+        text(value, 15, AlinkPalette.ink, true).apply {
             gravity = Gravity.CENTER
             minimumHeight = dp(54)
             setPadding(dp(14), dp(10), dp(14), dp(10))
-            background = if (primary) RippleDrawable(
-                ColorStateList.valueOf(0x3007111d),
-                GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(
-                    0xff31f4ef.toInt(), 0xff00b6e1.toInt(),
-                )).apply { cornerRadius = dp(15).toFloat() },
-                box(Color.WHITE, 15),
-            ) else actionBackground(AlinkPalette.panel, 14, AlinkPalette.edge)
+            background = glass(LiquidShape.CHIP, if (primary) AlinkPalette.cyan else AlinkPalette.titanium,
+                strong = primary, press = true).apply { intensity = if (primary) .7f else .13f }
             isFocusable = true
             accessibilityDelegate = object : View.AccessibilityDelegate() {
                 override fun onInitializeAccessibilityNodeInfo(host: View, info: android.view.accessibility.AccessibilityNodeInfo) {
@@ -107,7 +113,7 @@ internal class AlinkSurface(private val context: Context) {
                     info.className = android.widget.Button::class.java.name
                 }
             }
-            setOnClickListener { click() }
+            setOnClickListener { performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY); click() }
         }
 
     fun card(
@@ -124,10 +130,10 @@ internal class AlinkSurface(private val context: Context) {
         minimumHeight = dp(76)
         setPadding(dp(12), dp(10), dp(13), dp(10))
         val edge = if (selected == true || highlighted) AlinkPalette.cyan else AlinkPalette.edge
-        background = if (click != null && enabled) actionBackground(AlinkPalette.panel, 14, edge)
-            else box(AlinkPalette.panel, 14, edge)
+        background = glass(tint = if (highlighted || selected == true) edge else AlinkPalette.titanium,
+            strong = highlighted || selected == true, press = click != null && enabled)
         val badge = FrameLayout(context).apply {
-            background = box(AlinkPalette.raised, 11)
+            background = glass(LiquidShape.DROP, accent)
             addView(icon(glyph, accent), FrameLayout.LayoutParams(dp(21), dp(21), Gravity.CENTER))
         }
         addView(badge, LinearLayout.LayoutParams(dp(38), dp(38)))
@@ -138,14 +144,19 @@ internal class AlinkSurface(private val context: Context) {
             marginStart = dp(12)
             marginEnd = dp(8)
         })
+        val switch = toggle?.let { AlinkToggle(context, it) }
         when {
-            toggle != null -> addView(AlinkToggle(context, toggle), LinearLayout.LayoutParams(dp(44), dp(24)))
+            switch != null -> addView(switch, LinearLayout.LayoutParams(dp(44), dp(24)))
             selected != null -> addView(AlinkRadio(context, selected), LinearLayout.LayoutParams(dp(24), dp(24)))
             click != null -> addView(icon(AlinkIcon.CHEVRON), LinearLayout.LayoutParams(dp(18), dp(18)))
         }
         if (click != null && enabled) {
             isFocusable = true
-            setOnClickListener { click() }
+            setOnClickListener {
+                performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                switch?.react()
+                click()
+            }
             if (toggle != null || selected != null) accessibilityDelegate = object : View.AccessibilityDelegate() {
                 override fun onInitializeAccessibilityNodeInfo(host: View, info: android.view.accessibility.AccessibilityNodeInfo) {
                     super.onInitializeAccessibilityNodeInfo(host, info)
@@ -175,7 +186,9 @@ internal class AlinkGlyph(context: Context, image: AlinkIcon, color: Int) : View
         strokeJoin = Paint.Join.ROUND
         if (image == AlinkIcon.BRAND) {
             style = Paint.Style.FILL
-            shader = LinearGradient(0f, 3f, 0f, 20f, 0xff31f4ef.toInt(), 0xff00b6e1.toInt(), Shader.TileMode.CLAMP)
+            shader = LinearGradient(2f, 3f, 16f, 22f,
+                intArrayOf(AlinkPalette.titanium, AlinkPalette.ink, AlinkPalette.edge, AlinkPalette.copper),
+                floatArrayOf(0f, .40f, .62f, 1f), Shader.TileMode.CLAMP)
         }
     }
 
@@ -193,16 +206,46 @@ internal class AlinkGlyph(context: Context, image: AlinkIcon, color: Int) : View
 
 private class AlinkToggle(context: Context, private val checked: Boolean) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var progress = if (checked) 1f else 0f
+    private var transition: ValueAnimator? = null
+    private var pearl: Shader? = null
+    private val matrix = android.graphics.Matrix()
     init { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
 
-    override fun onDraw(canvas: Canvas) {
-        val radius = height / 2f
-        paint.color = if (checked) AlinkPalette.mint else AlinkPalette.raised
-        canvas.drawRoundRect(0f, 0f, width.toFloat(), height.toFloat(), radius, radius, paint)
-        paint.color = AlinkPalette.ink
-        val padding = width * (13f / 44)
-        canvas.drawCircle(if (checked) width - padding else padding, radius, radius * .75f, paint)
+    fun react() {
+        transition?.cancel()
+        val target = if (checked) 0f else 1f
+        if (!ValueAnimator.areAnimatorsEnabled()) { progress = target; invalidate(); return }
+        transition = ValueAnimator.ofFloat(progress, target).also { animation ->
+            animation.duration = 200L
+            animation.interpolator = android.view.animation.OvershootInterpolator(.72f)
+            animation.addUpdateListener { progress = it.animatedValue as Float; invalidate() }
+            animation.start()
+        }
     }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        pearl = android.graphics.RadialGradient(0f, h * .37f, h * .71f,
+            intArrayOf(AlinkPalette.ink, AlinkPalette.titanium, AlinkPalette.edge), null, Shader.TileMode.CLAMP)
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val r = height / 2f
+        paint.shader = null
+        paint.color = if (progress > .5f) rgb(0xff205440) else AlinkPalette.raised
+        canvas.drawRoundRect(0f, 0f, width.toFloat(), height.toFloat(), r, r, paint)
+        paint.style = Paint.Style.STROKE; paint.strokeWidth = 1f
+        paint.color = if (progress > .5f) AlinkPalette.mint else AlinkPalette.edge
+        canvas.drawRoundRect(.5f, .5f, width - .5f, height - .5f, r, r, paint)
+        paint.style = Paint.Style.FILL
+        val cx = r + (width - 2 * r) * progress.coerceIn(0f, 1f)
+        matrix.setTranslate(cx - r * .13f, 0f)
+        pearl?.setLocalMatrix(matrix)
+        paint.shader = pearl
+        canvas.drawCircle(cx, r, r * .79f, paint)
+    }
+
+    override fun onDetachedFromWindow() { transition?.cancel(); super.onDetachedFromWindow() }
 }
 
 private class AlinkRadio(context: Context, private val selected: Boolean) : View(context) {
@@ -217,124 +260,6 @@ private class AlinkRadio(context: Context, private val selected: Boolean) : View
         if (selected) {
             paint.style = Paint.Style.FILL
             canvas.drawCircle(width / 2f, height / 2f, 4.4f * unit, paint)
-        }
-    }
-}
-
-internal class AlinkOrbit(context: Context) : View(context) {
-    enum class Signal { OFF, WAITING, ACTIVE, RECOVERING, ERROR }
-
-    var signal = Signal.OFF
-        set(value) {
-            if (field == value) return
-            field = value
-            rebuildGeometry()
-            invalidate()
-        }
-    var moving = false
-        set(value) {
-            field = value
-            updateAnimation()
-        }
-    private var phase = 0f
-    private var motion: ValueAnimator? = null
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val arc = RectF()
-    private var cx = 0f
-    private var cy = 0f
-    private var radius = 0f
-    private var glow: Shader? = null
-    private var fill: Shader? = null
-    private val accent: Int get() = when (signal) {
-        Signal.OFF, Signal.WAITING -> AlinkPalette.cyan
-        Signal.ACTIVE -> AlinkPalette.mint
-        Signal.RECOVERING -> AlinkPalette.amber
-        Signal.ERROR -> AlinkPalette.error
-    }
-
-    init { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
-
-    private fun updateAnimation() {
-        val active = moving && signal == Signal.ACTIVE && isAttachedToWindow &&
-            windowVisibility == VISIBLE && ValueAnimator.areAnimatorsEnabled()
-        if (active && motion == null) {
-            motion = ValueAnimator.ofFloat(0f, 1f).apply {
-                duration = 4200L
-                repeatCount = ValueAnimator.INFINITE
-                interpolator = android.view.animation.LinearInterpolator()
-                addUpdateListener {
-                    phase = it.animatedFraction
-                    invalidate()
-                }
-                start()
-            }
-        } else if (!active) stopAnimation()
-    }
-
-    private fun stopAnimation() {
-        if (motion == null) return
-        motion?.cancel()
-        motion = null
-        phase = 0f
-        invalidate()
-    }
-
-    override fun onAttachedToWindow() {
-        super.onAttachedToWindow()
-        updateAnimation()
-    }
-    override fun onWindowVisibilityChanged(visibility: Int) {
-        super.onWindowVisibilityChanged(visibility)
-        updateAnimation()
-    }
-    override fun onDetachedFromWindow() {
-        stopAnimation()
-        super.onDetachedFromWindow()
-    }
-
-    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) = rebuildGeometry()
-
-    private fun rebuildGeometry() {
-        cx = width * .5f
-        cy = height * .5f
-        radius = minOf(width, height) * .401f
-        if (radius == 0f) return
-        glow = RadialGradient(cx, cy, radius * 1.70f, tint(50), Color.TRANSPARENT, Shader.TileMode.CLAMP)
-        fill = if (signal == Signal.ACTIVE) RadialGradient(cx, cy, radius,
-            intArrayOf(0xff157c5e.toInt(), 0xff0b5945.toInt(), 0xff0a2e2d.toInt()),
-            floatArrayOf(0f, .55f, 1f), Shader.TileMode.CLAMP)
-        else LinearGradient(cx, cy - radius, cx, cy + radius,
-            intArrayOf(0xff1a3b4d.toInt(), 0xff0e2634.toInt(), 0xff071724.toInt()),
-            floatArrayOf(0f, .55f, 1f), Shader.TileMode.CLAMP)
-        arc.set(cx - radius * .71f, cy - radius * .66f, cx + radius * .71f, cy + radius * .64f)
-    }
-
-    private fun tint(alpha: Int) = (accent and 0xffffff) or (alpha shl 24)
-
-    override fun onDraw(canvas: Canvas) {
-        if (radius == 0f) return
-        paint.style = Paint.Style.FILL
-        paint.color = Color.WHITE
-        paint.shader = glow
-        canvas.drawCircle(cx, cy, radius * 1.7f, paint)
-        paint.shader = fill
-        canvas.drawCircle(cx, cy, radius, paint)
-        paint.shader = null
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = radius * .055f
-        paint.color = tint(69)
-        canvas.drawCircle(cx, cy, radius * 1.036f, paint)
-        paint.strokeWidth = radius * .026f
-        paint.color = accent
-        canvas.drawCircle(cx, cy, radius, paint)
-        paint.strokeWidth = radius * .014f
-        paint.color = 0x2790a8b8
-        canvas.drawArc(arc, 223f, 94f, false, paint)
-        if (motion != null) {
-            paint.color = tint(200)
-            paint.strokeWidth = radius * .032f
-            val outer = radius * 1.044f
-            canvas.drawArc(cx - outer, cy - outer, cx + outer, cy + outer, phase * 360, 65f, false, paint)
         }
     }
 }

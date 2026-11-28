@@ -55,25 +55,20 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
         android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:orientation="vertical">
 
         <Button
             android:id="@+id/neutral"
             style="@style/Widget.SagerNet.Button.TextButton.Dialog.Flush"
-            android:layout_width="wrap_content"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:textColor="?attr/colorPrimary"
             android:visibility="gone" />
 
-        <Space
-            android:layout_width="0dp"
-            android:layout_height="0dp"
-            android:layout_weight="1" />
-
         <Button
             android:id="@+id/negative"
             style="@style/Widget.SagerNet.Button.TextButton.Dialog"
-            android:layout_width="wrap_content"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:textColor="?attr/colorPrimary"
             android:visibility="gone" />
@@ -81,7 +76,7 @@
         <Button
             android:id="@+id/positive"
             style="@style/Widget.SagerNet.Button.TextButton.Dialog"
-            android:layout_width="wrap_content"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:textColor="?attr/colorPrimary"
             android:visibility="gone" />

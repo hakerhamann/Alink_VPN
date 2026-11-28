@@ -2,7 +2,13 @@ package io.nekohasekai.sagernet.alink
 
 // Stroke geometry from the project’s VPN UI Reference Kit.
 internal enum class AlinkIcon(val pathData: String) {
-    BRAND("M1 20 12 3l11 17h-6l-5-8-5 8Z"),
+    BRAND("M1 20C3 18 6 13 8 8C9 4 11 1 14 3C16 4 17 8 18 11C20 15 22 18 23 20C23 22 21 22 19 21C15 19 11 15 8 17C5 19 3 23 1 21Z"),
+    DOWNLOAD("M12 3v15m-5-5 5 5 5-5"),
+    ARROW_UP("M12 21V6m-5 5 5-5 5 5"),
+    CLOCK("M21 12a9 9 0 1 0 -18 0a9 9 0 1 0 18 0ZM12 7v5h4"),
+    INFINITY("M12 12C9 9 8 7 6 7a5 5 0 0 0 0 10c3 0 5-4 6-5c3-3 4-5 6-5a5 5 0 0 1 0 10c-3 0-5-4-6-5Z"),
+    TUNE("M3 6h7m4 0h7M3 12h12m4 0h2M3 18h4m4 0h10M10 6a2 2 0 1 0 4 0 2 2 0 1 0-4 0M15 12a2 2 0 1 0 4 0 2 2 0 1 0-4 0M7 18a2 2 0 1 0 4 0 2 2 0 1 0-4 0"),
+    SPARK("M12 2c0 7 3 10 10 10-7 0-10 3-10 10 0-7-3-10-10-10 7 0 10-3 10-10Z"),
     POWER("M18.36 6.64a9 9 0 1 1-12.73 0 M12 2v10"),
     MENU("M4 6h16M4 12h16M4 18h16"),
     SETTINGS("M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z M9.6 2.8h4.8l.7 2.2 2 1.1 2.3-.5 2.4 4.2-1.6 1.7v2.2l1.6 1.7-2.4 4.2-2.3-.5-2 1.1-.7 2.2H9.6l-.7-2.2-2-1.1-2.3.5-2.4-4.2 1.6-1.7v-2.2l-1.6-1.7 2.4-4.2 2.3.5 2-1.1Z"),

@@ -35,6 +35,8 @@ import kotlin.math.max
 class ScannerActivity : ThemedActivity(),
     CameraScan.OnScanResultCallback {
 
+    override val alinkChrome = true
+
     lateinit var binding: LayoutScannerBinding
     lateinit var cameraScan: CameraScan
 
@@ -44,6 +46,12 @@ class ScannerActivity : ThemedActivity(),
         if (Build.VERSION.SDK_INT >= 25) getSystemService<ShortcutManager>()!!.reportShortcutUsed("scan")
         binding = LayoutScannerBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        binding.ivFlashlight.background = io.nekohasekai.sagernet.alink.LiquidGlass(
+            io.nekohasekai.sagernet.alink.LiquidShape.LEFT_DROP, pressedFeedback = true,
+        )
+        binding.ivPhotoLibrary.background = io.nekohasekai.sagernet.alink.LiquidGlass(
+            io.nekohasekai.sagernet.alink.LiquidShape.RIGHT_DROP, pressedFeedback = true,
+        )
         binding.ivFlashlight.applyInsetMargin(bottom = true, horizontal = true)
         binding.ivPhotoLibrary.applyInsetMargin(bottom = true, horizontal = true)
         binding.ivPhotoLibrary.setOnClickListener {

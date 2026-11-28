@@ -32,6 +32,7 @@ abstract class ThemedActivity : AppCompatActivity {
     var uiMode = 0
     open val isDialog = false
     protected open val alinkDialog = false
+    protected open val alinkChrome = false
 
     /** Dark status bar icons (a light toolbar colour). */
     var lightStatusBar = false
@@ -46,6 +47,7 @@ abstract class ThemedActivity : AppCompatActivity {
     override fun onCreate(savedInstanceState: Bundle?) {
         when {
             alinkDialog -> setTheme(R.style.Theme_Alink_Dialog)
+            alinkChrome -> setTheme(R.style.Theme_Alink)
             isDialog -> Theme.applyDialog(this)
             else -> Theme.apply(this)
         }

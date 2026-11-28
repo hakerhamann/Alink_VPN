@@ -1,18 +1,20 @@
 <resources>
     <style name="Theme.Alink" parent="Theme.MaterialComponents.NoActionBar">
-        <item name="colorPrimary">#00E2EE</item>
-        <item name="colorPrimaryVariant">#15BBE8</item>
-        <item name="colorOnPrimary">#07111D</item>
-        <item name="colorSecondary">#12D78E</item>
-        <item name="colorSurface">#112435</item>
-        <item name="colorOnSurface">#F3F8FC</item>
-        <item name="android:colorBackground">#07111D</item>
-        <item name="android:windowBackground">#07111D</item>
-        <item name="android:statusBarColor">#07111D</item>
-        <item name="android:navigationBarColor">#091825</item>
+        <item name="colorPrimary">#74E5FF</item>
+        <item name="colorPrimaryVariant">#88B4E0</item>
+        <item name="colorOnPrimary">#090A0E</item>
+        <item name="colorSecondary">#77F0AE</item>
+        <item name="colorSurface">#161B25</item>
+        <item name="colorOnSurface">#F5F2F3</item>
+        <item name="android:colorBackground">#090A0E</item>
+        <item name="android:windowBackground">#090A0E</item>
+        <item name="android:statusBarColor">#090A0E</item>
+        <item name="android:navigationBarColor">#090B11</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowLightNavigationBar">false</item>
-        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:fontFamily">@font/alink_noto_regular</item>
+        <item name="android:windowSplashScreenBackground">#090A0E</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_alink_icon</item>
     </style>
     <style name="Theme.Alink.Dialog" parent="Theme.Alink">
         <item name="android:windowIsFloating">true</item>

@@ -27,6 +27,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 class AlinkHomeFragment : ToolbarFragment(R.layout.layout_alink_home) {
     private var binding: LayoutAlinkHomeBinding? = null
@@ -185,14 +186,22 @@ internal object AlinkHealth {
     data class Result(val ru: Probe, val global: Probe)
 
     suspend fun check(): Result = coroutineScope {
-        val ru = async(Dispatchers.IO) { probe(DataStore.alinkRuProbe, DataStore.alinkRuIp, trace = false) }
-        val global = async(Dispatchers.IO) { probe(DataStore.alinkGlobalProbe, DataStore.alinkGlobalIp, trace = true) }
+        val ru = async { checkDirection(global = false) }
+        val global = async { checkDirection(global = true) }
         Result(ru.await(), global.await())
+    }
+
+    suspend fun checkDirection(global: Boolean): Probe = withContext(Dispatchers.IO) {
+        if (global) probe(DataStore.alinkGlobalProbe, DataStore.alinkGlobalIp, trace = true)
+        else probe(DataStore.alinkRuProbe, DataStore.alinkRuIp, trace = false)
     }
 
     private fun probe(url: String, expected: String, trace: Boolean): Probe {
         val start = SystemClock.elapsedRealtime()
-        val response = httpGet(url, HttpGetOptions(useProxy = true, maxBytes = 4096))
+        val endpoint = url.toHttpUrlOrNull()
+            ?.takeIf { it.isHttps && it.username.isEmpty() && it.password.isEmpty() }
+            ?: return Probe(ok = false, millis = 0)
+        val response = httpGet(endpoint.toString(), HttpGetOptions(useProxy = true, maxBytes = 4096, allowRedirects = false))
         val actual = if (response.ok) ipv4(response.data.toString(Charsets.UTF_8), trace) else null
         return Probe(actual != null && actual == expected, SystemClock.elapsedRealtime() - start)
     }

@@ -131,6 +131,7 @@ class HttpGetOptions(
     @JvmField val tlsVersion: SubTlsVersion = SubTlsVersion.AUTO,
     /** http2: false speaks HTTP/1.1 only. */
     @JvmField val http2: Boolean = true,
+    @JvmField val allowRedirects: Boolean = true,
 )
 
 /** HTTPResponse: [error] is empty on success; [data] also holds the body of an HTTP error status. */
@@ -223,7 +224,7 @@ fun httpGet(url: String, options: HttpGetOptions = HttpGetOptions()): HttpGetRes
                 .apply { authorization?.let { header("Authorization", it) } }
                 .build()
             val response = client.newCall(request).execute()
-            if (response.isRedirect) {
+            if (options.allowRedirects && response.isRedirect) {
                 val location = response.header("Location")?.let { target.resolve(it) }
                 if (location != null) {
                     response.close()

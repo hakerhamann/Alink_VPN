@@ -17,6 +17,9 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import io.nekohasekai.sagernet.BuildConfig
 import io.nekohasekai.sagernet.R
+import io.nekohasekai.sagernet.alink.AlinkPalette
+import io.nekohasekai.sagernet.alink.LiquidGlass
+import io.nekohasekai.sagernet.alink.LiquidShape
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.databinding.LayoutUpdateBinding
 import io.nekohasekai.sagernet.ktx.launchCustomTab
@@ -52,6 +55,10 @@ class UpdateActivity : ThemedActivity() {
         theme.applyStyle(R.style.ThemeOverlay_SagerNet_Dialog_WrapHeight, true)
         binding = LayoutUpdateBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        listOf(binding.neutral, binding.negative, binding.positive).forEach { button ->
+            button.background = LiquidGlass(LiquidShape.CHIP, AlinkPalette.titanium, pressedFeedback = true)
+        }
+        binding.progress.trackCornerRadius = resources.displayMetrics.density.toInt().coerceAtLeast(1) * 4
         setFinishOnTouchOutside(false)
         if (savedInstanceState == null) {
             val state = UpdateManager.state.value

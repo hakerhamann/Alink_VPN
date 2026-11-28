@@ -42,11 +42,8 @@
     <string name="alink_traffic_full">All traffic</string>
     <string name="alink_traffic_auto">Automatic allowlist</string>
     <string name="alink_traffic_manual">Choose apps</string>
-    <string name="alink_rules_import">Import a JSON allowlist</string>
-    <string name="alink_rules_invalid">Invalid allowlist JSON.</string>
     <string name="alink_rules_saved">Routing settings saved</string>
-    <string name="alink_no_target_apps">Choose installed apps or import an allowlist before connecting.</string>
-    <string name="alink_private_source">Enter an HTTPS manifest URL reachable on the trusted network. Leave credentials out.</string>
+    <string name="alink_no_target_apps">Choose installed apps in the routing settings before connecting.</string>
     <string name="alink_probe_start">Test servers</string>
     <string name="alink_probe_stop">Cancel test</string>
     <string name="alink_probe_ms">%1$d ms</string>

@@ -49,7 +49,7 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var alinkUpdatePrefetch by configurationStore.boolean("alink_update_prefetch")
     var alinkSelector by configurationStore.long("alink_selector")
     var alinkTrafficMode by configurationStore.string("alink_traffic_mode") { "FULL" }
-    var alinkAllowlist by configurationStore.string("alink_allowlist")
+    var alinkSmartOverrides by configurationStore.stringList("alink_smart_overrides")
     var alinkManualPackages by configurationStore.stringList("alink_manual_packages")
     var alinkAutomatic by configurationStore.boolean("alink_automatic") { true }
     var alinkConnectedSince by configurationStore.long("alink_connected_since")

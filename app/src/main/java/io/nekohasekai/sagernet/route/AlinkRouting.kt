@@ -1,12 +1,15 @@
 package io.nekohasekai.sagernet.route
 
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
 import io.nekohasekai.sagernet.outbound.Outbound
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.outbound.types.WireGuard
 import io.nekohasekai.sagernet.outbound.config.DnsServers
 
-/** Traffic policy for the managed full-tunnel workflow. */
+/** App selection on Android. The VPN profile and its server own the routing within the tunnel. */
 object AlinkRouting {
     val dns = RouteDns(remoteDns = "udp://8.8.8.8")
 
@@ -19,24 +22,36 @@ object AlinkRouting {
         it.name == DataStore.alinkTrafficMode
     } ?: AlinkTrafficMode.FULL
 
+    @Suppress("DEPRECATION")
+    fun installedBrowsers(): Set<String> {
+        // No host: verified app links to individual sites must not make an app a browser.
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https:")).addCategory(Intent.CATEGORY_BROWSABLE)
+        return app.packageManager.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)
+            .mapTo(linkedSetOf()) { it.activityInfo.packageName }
+    }
+
+    fun smartSelection(browsers: Set<String>, overrides: List<String>): Set<String> =
+        AlinkSmartOverrides.apply(AlinkGlobalApps.packages + browsers, overrides)
+
     fun trafficPlan(): AlinkTrafficPlan {
         val mode = trafficMode()
         if (mode == AlinkTrafficMode.FULL) return AlinkTrafficPlan(mode)
-        val rules = if (mode == AlinkTrafficMode.AUTO || mode == AlinkTrafficMode.DOMAIN) AlinkAllowlist.parse(DataStore.alinkAllowlist)
-            else AlinkAllowlist.EMPTY
-        return AlinkTrafficPlan.create(mode, rules, DataStore.alinkManualPackages.toSet(), installedPackages())
+        val browsers = if (mode == AlinkTrafficMode.MANUAL) emptySet() else installedBrowsers()
+        return AlinkTrafficPlan.create(
+            mode, AlinkGlobalApps.packages, browsers, DataStore.alinkManualPackages.toSet(),
+            DataStore.alinkSmartOverrides, installedPackages(),
+        )
     }
 
-    fun profile(outbound: Outbound, plan: AlinkTrafficPlan = trafficPlan()) = RouteProfile().apply {
+    fun profile(outbound: Outbound) = RouteProfile().apply {
         custom_dns = true
         val supplied = (outbound as? WireGuard)?.profileDns
             ?.joinToString(",") { address -> "udp://${if (':' in address) "[$address]" else address}" }
             ?.takeIf { it.isNotEmpty() && DnsServers.dnsAddressListProblem(it).isEmpty() }
         dns = AlinkRouting.dns.copy(
             remoteDns = DataStore.alinkRemoteDns.ifBlank { supplied ?: AlinkRouting.dns.remoteDns },
-            dnsFinalOut = if (plan.automatic) "direct" else "remote",
+            dnsFinalOut = "remote",
         )
-        plan.applyTo(this)
     }
 
     fun canTunnel(outbound: Outbound): Boolean =

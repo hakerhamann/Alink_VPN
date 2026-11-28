@@ -8,7 +8,8 @@ import io.nekohasekai.sagernet.outbound.json.JsonInput
 import io.nekohasekai.sagernet.outbound.json.JsonObject
 import io.nekohasekai.sagernet.outbound.types.Socks
 import io.nekohasekai.sagernet.route.RuleSetCatalog
-import io.nekohasekai.sagernet.route.AlinkAllowlist
+import io.nekohasekai.sagernet.route.AlinkGlobalApps
+import io.nekohasekai.sagernet.route.AlinkSmartOverrides
 import io.nekohasekai.sagernet.route.AlinkTrafficMode
 import io.nekohasekai.sagernet.route.AlinkTrafficPlan
 import io.nekohasekai.sagernet.route.OutboundIds
@@ -20,49 +21,36 @@ import org.junit.Test
 
 class AlinkPolicyTest {
     @Test
-    fun automaticUsesOnlyInstalledTargetsAndBrowserDomains() {
-        val rules = AlinkAllowlist.parse("""
-            {"schema":1,"apps":["example.target","example.missing","example.browser"],
-             "browsers":["example.browser"],"domains":["Approved.Example."]}
-        """.trimIndent())
-        val plan = AlinkTrafficPlan.create(AlinkTrafficMode.AUTO, rules, emptySet(),
-            setOf("example.target", "example.browser", "example.ordinary"))
-        assertEquals(setOf("example.target", "example.browser"), plan.packages)
-        val route = RouteProfile().also(plan::applyTo)
-        assertEquals(OutboundIds.DIRECT, route.default_outbound_id)
-        assertEquals(listOf("example.target"), route.rules[0].package_name)
-        assertEquals(listOf("example.browser"), route.rules[1].package_name)
-        assertEquals(listOf("approved.example"), route.rules[1].domain_suffix)
-        assertTrue(route.rules.all { it.outbound_id == OutboundIds.PROXY })
+    fun smartUsesInstalledApprovedAppsAndBrowsersWithoutImport() {
+        val plan = AlinkTrafficPlan.create(AlinkTrafficMode.AUTO, AlinkGlobalApps.packages,
+            setOf("example.browser"), emptySet(), emptyList(),
+            setOf("com.google.android.youtube", "example.browser", "example.ordinary", "com.google.android.gms"))
+        assertEquals(setOf("com.google.android.youtube", "example.browser"), plan.packages)
     }
 
     @Test
-    fun domainModeIncludesOnlyBrowsersAndLeavesOtherDomainsDirect() {
-        val rules = AlinkAllowlist(setOf("example.target"), setOf("example.browser"),
-            setOf("approved.example.test"))
-        val plan = AlinkTrafficPlan.create(AlinkTrafficMode.DOMAIN, rules, emptySet(),
-            setOf("example.browser", "example.target"))
-        assertEquals(setOf("example.browser"), plan.packages)
-        val route = RouteProfile().also(plan::applyTo)
-        assertEquals(OutboundIds.DIRECT, route.default_outbound_id)
-        assertEquals(listOf("approved.example.test"), route.rules.single().domain_suffix)
-        assertFalse(AlinkTrafficPlan.create(
-            AlinkTrafficMode.DOMAIN, rules, emptySet(), setOf("example.target"),
-        ).canStart)
+    fun smartChangesAreSeparateFromManualAndSurviveAppRemoval() {
+        val installed = setOf("example.target", "example.browser", "example.extra")
+        val approved = setOf("example.target")
+        val browsers = setOf("example.browser")
+        val manual = setOf("example.target")
+        val overrides = AlinkSmartOverrides.set(
+            AlinkSmartOverrides.set(emptyList(), "example.target", false), "example.extra", true,
+        )
+        fun plan(mode: AlinkTrafficMode, installedApps: Set<String> = installed) =
+            AlinkTrafficPlan.create(mode, approved, browsers, manual, overrides, installedApps)
+        assertEquals(setOf("example.browser", "example.extra"), plan(AlinkTrafficMode.AUTO).packages)
+        assertEquals(setOf("example.browser"), plan(AlinkTrafficMode.AUTO, installed - "example.extra").packages)
+        assertEquals(manual, plan(AlinkTrafficMode.MANUAL).packages)
+        assertEquals(browsers, plan(AlinkTrafficMode.DOMAIN).packages)
+        assertEquals(setOf("example.browser", "example.extra"), plan(AlinkTrafficMode.AUTO).packages)
+        assertFalse(plan(AlinkTrafficMode.AUTO, setOf("example.target")).canStart)
     }
 
     @Test
-    fun emptySelectionCannotAccidentallyTunnelEverything() {
-        val plan = AlinkTrafficPlan.create(AlinkTrafficMode.MANUAL, AlinkAllowlist.EMPTY,
-            setOf("example.missing"), setOf("example.ordinary"))
-        assertFalse(plan.canStart)
-    }
-
-    @Test
-    fun generatedTunAndDnsUseTheSamePolicy() {
-        val plan = AlinkTrafficPlan(AlinkTrafficMode.AUTO, setOf("example.target"),
-            setOf("example.browser"), setOf("approved.example.test"))
-        val route = RouteProfile().also(plan::applyTo)
+    fun generatedTunLeavesSelectedBrowserTrafficAndDnsToVpn() {
+        val plan = AlinkTrafficPlan(AlinkTrafficMode.AUTO, setOf("example.target", "example.browser"))
+        val route = RouteProfile()
         val profile = Socks().apply {
             server = "192.0.2.25"
             serverPort = 1080
@@ -70,23 +58,17 @@ class AlinkPolicyTest {
         val config = ConfigGenerator(
             ProfileProvider { profile },
             GeneratorSettings(vpnMode = true, perAppEnabled = true, perAppBypass = false,
-                perAppPackages = plan.packages.toList(), dnsFinalOut = "direct", dnsQueryTimeout = "5s"),
-            routing = RoutingInput(route, RuleSetCatalog(emptyList()), managedTraffic = plan),
+                perAppPackages = plan.packages.toList(), dnsFinalOut = "remote", dnsQueryTimeout = "5s"),
+            routing = RoutingInput(route, RuleSetCatalog(emptyList())),
         ).build(1)
         assertTrue(config.error.orEmpty(), config.ok)
         val json = requireNotNull(JsonInput.parseObjectOrNull(config.coreConfig))
         val tun = json.array("inbounds").filterIsInstance<JsonObject>().single { it.string("type") == "tun" }
         assertEquals(plan.packages, tun.array("include_package").strings().toSet())
-        val rules = json.obj("route").array("rules").filterIsInstance<JsonObject>()
-        assertEquals("direct", json.obj("route").string("final"))
-        assertTrue(rules.any { "example.browser" in it.array("package_name").strings() &&
-            "approved.example.test" in it.array("domain_suffix").strings() && it.string("outbound") == "proxy" })
+        assertEquals(OutboundIds.PROXY, route.default_outbound_id)
+        assertEquals("proxy", json.obj("route").string("final"))
         val dns = json.obj("dns").array("rules").filterIsInstance<JsonObject>()
-        assertTrue(dns.any { it.string("server") == "dns-remote" &&
-            "example.target" in it.array("package_name").strings() })
-        assertTrue(dns.any { it.string("server") == "dns-remote" &&
-            "approved.example.test" in it.array("domain_suffix").strings() })
-        assertEquals("dns-direct", dns.last().string("server"))
+        assertEquals("dns-remote", dns.last().string("server"))
     }
 
     @Test

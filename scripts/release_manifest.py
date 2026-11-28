@@ -39,6 +39,7 @@ def read_apk(path, tools, signer):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base-url", required=True)
+    parser.add_argument("--github-ref", help="Immutable commit SHA for APKs in the private GitHub Contents API")
     parser.add_argument("--build-tools", type=Path, required=True)
     parser.add_argument("--signer", required=True)
     parser.add_argument("--key", type=Path, required=True)
@@ -53,6 +54,11 @@ def main():
     base = urlsplit(args.base_url)
     if base.scheme != "https" or not base.hostname or base.username or base.password or base.query or base.fragment:
         parser.error("an HTTPS base URL without credentials or query is required")
+    if args.github_ref and (
+        not re.fullmatch(r"[0-9a-f]{40}", args.github_ref)
+        or args.base_url.rstrip("/") != "https://api.github.com/repos/hakerhamann/Alink_VPN/contents"
+    ):
+        parser.error("--github-ref requires the ALink GitHub Contents API and a full commit SHA")
     key_password = f"file:{args.passfile}"
     public = subprocess.check_output([
         "openssl", "pkey", "-in", args.key, "-passin", key_password, "-pubout", "-outform", "DER",
@@ -68,9 +74,12 @@ def main():
         if abi in assets:
             raise ValueError(f"duplicate ABI: {abi}")
         release = metadata
+        asset_url = args.base_url.rstrip("/") + "/" + quote(apk.name)
+        if args.github_ref:
+            asset_url += "?ref=" + args.github_ref
         assets[abi] = {
             "name": apk.name,
-            "url": args.base_url.rstrip("/") + "/" + quote(apk.name),
+            "url": asset_url,
             "size": apk.stat().st_size,
             "sha256": sha256,
         }

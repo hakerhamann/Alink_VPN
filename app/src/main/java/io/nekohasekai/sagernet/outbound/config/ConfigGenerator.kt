@@ -1220,12 +1220,6 @@ class ConfigGenerator @JvmOverloads constructor(
 
         // A test box builds no dns-remote server at all, so its fall-through goes out direct.
         val useDirectFinalDns = state.forTest || settings.dnsFinalOut == Tags.DIRECT
-        routing.managedTraffic?.takeIf { it.automatic && !state.forTest }?.let { plan ->
-            if (plan.apps.isNotEmpty()) appendDnsRoute(rules,
-                jsonObjectOf("package_name" to JsonValues.stringArray(plan.apps.toList())), Tags.DNS_REMOTE, false, race)
-            if (plan.browsers.isNotEmpty() && plan.domains.isNotEmpty()) appendDnsRoute(rules,
-                jsonObjectOf("domain_suffix" to JsonValues.stringArray(plan.domains.toList())), Tags.DNS_REMOTE, false, race)
-        }
         if (!state.forTest && pre.needProxyDnsRules && useDirectFinalDns) {
             appendDnsRoutingRules(rules, pre.proxyDns, Tags.DNS_REMOTE, settings.remoteDnsDisableIpv6, race)
         }

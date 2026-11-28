@@ -46,10 +46,14 @@ internal object UpdateDownload {
         val asset = requireNotNull(offer.apk)
         val part = File.createTempFile("download-", ".part", target.parentFile)
         try {
-            val request = Request.Builder().url(asset.url).header("User-Agent", USER_AGENT).build()
+            val requestBuilder = if (asset.privateGitHub) {
+                PrivateGitHubUpdates.request(context, SignedManifestProvider.secureUrl(asset.url), asset.name)
+            } else Request.Builder().url(asset.url)
+            val request = requestBuilder.header("User-Agent", USER_AGENT).build()
             val call = UpdateChecker.httpClient(timeoutSeconds = 60).newCall(request)
             onCall(call)
             call.execute().use { response ->
+                if (asset.privateGitHub) PrivateGitHubUpdates.requireAccess(response.code)
                 if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
                 val input = response.body.byteStream()
                 part.outputStream().use { output ->

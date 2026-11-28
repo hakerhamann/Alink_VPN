@@ -38,13 +38,11 @@ object SettingsMapper {
      */
     fun routingInput(
         profile: RouteProfile = RouteManager.current(),
-        managedTraffic: io.nekohasekai.sagernet.route.AlinkTrafficPlan? = null,
     ): RoutingInput = RoutingInput(
         profile,
         RouteManager.catalog(),
         selectorStore(),
         if (SagerNet.application.isBgProcess) CoreMemberCheck else null,
-        managedTraffic,
     )
 
     /** GroupsRepo / ProfilesRepo for the auto-selector plan; each group is read once per store. */

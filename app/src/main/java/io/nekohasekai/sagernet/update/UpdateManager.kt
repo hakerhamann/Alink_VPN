@@ -103,8 +103,15 @@ object UpdateManager {
                     UpdateNotifications.cancelProgress(app)
                     _state.value = State.Available(offer)
                 } else {
-                    Logs.w("Update failed", e)
-                    fail(offer, if (e is UpdateVerifier.Rejected) e.message!! else e.readableMessage)
+                    val message = when (e) {
+                        is PrivateGitHubUpdates.AccessError -> app.getString(e.resourceId)
+                        is UpdateVerifier.Rejected -> e.message!!
+                        else -> {
+                            Logs.w("Update failed", e)
+                            e.readableMessage
+                        }
+                    }
+                    fail(offer, message)
                 }
             } finally {
                 call = null

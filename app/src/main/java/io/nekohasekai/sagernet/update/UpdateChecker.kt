@@ -14,7 +14,7 @@ import java.io.File
 object UpdateChecker {
     const val RELEASES_PAGE = "https://github.com/hakerhamann/Alink_VPN/releases"
 
-    class Asset(val name: String, val size: Long, val url: String)
+    class Asset(val name: String, val size: Long, val url: String, val privateGitHub: Boolean = false)
     class Release(val htmlUrl: String, val prerelease: Boolean)
     class ManifestAsset(val name: String, val size: Long, val sha256: String)
 
@@ -41,13 +41,18 @@ object UpdateChecker {
         newHttpClient(viaProxy = appRequestsViaProxy(), timeoutSeconds = timeoutSeconds)
             .newBuilder().followRedirects(false).followSslRedirects(false).build()
 
+    fun customEndpoint() = DataStore.alinkUpdateUrl.ifBlank { BuildConfig.ALINK_UPDATE_URL }
+
     @Suppress("DEPRECATION")
     fun check(context: Context, withNotes: Boolean = false): Result {
-        val endpoint = DataStore.alinkUpdateUrl.ifBlank { BuildConfig.ALINK_UPDATE_URL }
+        val endpoint = customEndpoint().ifBlank { PrivateGitHubUpdates.MANIFEST_URL }
         val key = BuildConfig.ALINK_MANIFEST_PUBLIC_KEY
-        if (endpoint.isBlank() || key.isBlank()) return Result.Failed(context.getString(R.string.alink_channel_missing))
+        if (key.isBlank()) return Result.Failed(context.getString(R.string.alink_channel_missing))
         return try {
-            val manifest = SignedManifestProvider(endpoint, key).latest(httpClient())
+            val manifestUrl = SignedManifestProvider.secureUrl(endpoint)
+            val privateGitHub = PrivateGitHubUpdates.isManifest(manifestUrl)
+            val request = if (privateGitHub) PrivateGitHubUpdates.request(context, manifestUrl).build() else null
+            val manifest = SignedManifestProvider(endpoint, key, request).latest(httpClient())
             require(manifest.getInt("schema") == 1 && manifest.getString("packageName") == context.packageName)
             val code = manifest.getLong("versionCode")
             val installed = PackageInfoCompat.getLongVersionCode(context.packageManager.getPackageInfo(context.packageName, 0))
@@ -67,11 +72,14 @@ object UpdateChecker {
             require(version.isNotBlank() && version.length <= 64)
             require(name.matches(Regex("[A-Za-z0-9][A-Za-z0-9._-]{0,127}[.]apk")))
             require(hash.matches(Regex("[0-9a-f]{64}")) && size in 1..250_000_000)
+            if (privateGitHub) require(PrivateGitHubUpdates.isAsset(url, name))
             Result.Available(Offer(
-                Release(endpoint, false), version, code, abi,
-                Asset(name, size, url.toString()), ManifestAsset(name, size, hash), null,
+                Release(if (privateGitHub) PrivateGitHubUpdates.BROWSER_URL else endpoint, false), version, code, abi,
+                Asset(name, size, url.toString(), privateGitHub), ManifestAsset(name, size, hash), null,
                 if (withNotes) manifest.getString("changelog") else "",
             ))
+        } catch (error: PrivateGitHubUpdates.AccessError) {
+            Result.Failed(context.getString(error.resourceId))
         } catch (_: Exception) {
             Result.Failed(context.getString(R.string.alink_update_check_failed))
         }

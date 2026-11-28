@@ -14,6 +14,8 @@ import android.os.Bundle
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
+import android.view.WindowManager
+import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.FrameLayout
@@ -42,11 +44,13 @@ import io.nekohasekai.sagernet.aidl.SpeedDisplayData
 import io.nekohasekai.sagernet.bg.BaseService.State
 import io.nekohasekai.sagernet.bg.SagerConnection
 import io.nekohasekai.sagernet.bg.test.TestSpec
-import io.nekohasekai.sagernet.route.AlinkAllowlist
+import io.nekohasekai.sagernet.route.AlinkSmartOverrides
 import io.nekohasekai.sagernet.route.AlinkRouting
 import io.nekohasekai.sagernet.route.AlinkTrafficMode
 import io.nekohasekai.sagernet.ui.test.TestSessionClient
+import io.nekohasekai.sagernet.update.PrivateGitHubUpdates
 import io.nekohasekai.sagernet.update.SignedManifestProvider
+import io.nekohasekai.sagernet.update.UpdateChecker
 import io.nekohasekai.sagernet.bg.VpnAuthClient
 import io.nekohasekai.sagernet.bg.autoselector.AutoSelectorClient
 import io.nekohasekai.sagernet.bg.autoselector.AutoSelectorStatus
@@ -56,6 +60,7 @@ import io.nekohasekai.sagernet.database.ProfileManager
 import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.database.ProxyGroup
 import io.nekohasekai.sagernet.group.SubscriptionClient
+import io.nekohasekai.sagernet.ktx.launchCustomTab
 import io.nekohasekai.sagernet.outbound.config.DnsServers
 import io.nekohasekai.sagernet.ui.AlinkProfiles
 import io.nekohasekai.sagernet.ui.ScannerActivity
@@ -74,12 +79,12 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 /** The entire ALink screen flow. The VPN and subscription engines live in the background process. */
 class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
     private enum class Page {
-        WELCOME, PERMISSIONS, TUNNEL, ROUTES, PROTOCOLS, ROUTING, APP_RULES, PROFILES, SETTINGS, DIAGNOSTICS, EXPERT, IMPORT;
+        WELCOME, PERMISSIONS, TUNNEL, ROUTES, PROTOCOLS, ROUTING, APP_RULES, SMART_APPS, PROFILES, SETTINGS, DIAGNOSTICS, EXPERT, IMPORT;
 
         val tab: Page? get() = when (this) {
             WELCOME, PERMISSIONS, IMPORT -> null
             PROTOCOLS -> ROUTES
-            ROUTING, APP_RULES, DIAGNOSTICS, EXPERT -> SETTINGS
+            ROUTING, APP_RULES, SMART_APPS, DIAGNOSTICS, EXPERT -> SETTINGS
             else -> this
         }
     }
@@ -119,6 +124,7 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
     private var routingBack = Page.SETTINGS
     private var protocolBack = Page.ROUTES
     private var apps = emptyList<Pair<String, String>>()
+    private var browsers = emptySet<String>()
     private var appsLoading = false
     private var notificationRequested = false
     private var diagnosticsRunning = false
@@ -171,10 +177,11 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
         val favorites: Set<String> = emptySet(),
         val traffic: AlinkTrafficMode = AlinkTrafficMode.FULL,
         val manual: Set<String> = emptySet(),
-        val allowlist: AlinkAllowlist = AlinkAllowlist.EMPTY,
+        val smartOverrides: List<String> = emptyList(),
         val autoUpdate: Boolean = false,
         val prefetchUpdate: Boolean = false,
-        val configuredUpdate: Boolean = false,
+        val customUpdate: Boolean = false,
+        val githubUpdate: Boolean = false,
         val ipv6: Boolean = true,
         val mtu: Int = 1399,
         val dns: String = "",
@@ -214,28 +221,6 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
 
     private val openFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) loadImportFile(uri)
-    }
-
-    private val openRules = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri == null) return@registerForActivityResult
-        lifecycleScope.launch {
-            val json = withContext(Dispatchers.IO) {
-                runCatching {
-                    contentResolver.openInputStream(uri)?.bufferedReader()?.use { source ->
-                        val output = StringBuilder()
-                        val buffer = CharArray(4096)
-                        while (true) {
-                            val count = source.read(buffer)
-                            if (count < 0) break
-                            require(output.length + count <= AlinkAllowlist.MAX_CHARS)
-                            output.append(buffer, 0, count)
-                        }
-                        output.toString()
-                    }
-                }.getOrNull()
-            }
-            if (json == null) showMessage(R.string.alink_rules_invalid) else importRules(json)
-        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -410,7 +395,7 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
         updateMessage()
         scroll.scrollTo(0, 0)
         drawPage()
-        if (page == Page.APP_RULES) loadApps()
+        if (page == Page.APP_RULES || page == Page.SMART_APPS) loadApps()
     }
 
     private fun goBack() {
@@ -420,7 +405,7 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
             Page.ROUTES, Page.PROFILES, Page.SETTINGS -> showPage(Page.TUNNEL)
             Page.PROTOCOLS -> showPage(protocolBack)
             Page.ROUTING -> showPage(routingBack)
-            Page.APP_RULES -> showPage(Page.ROUTING)
+            Page.APP_RULES, Page.SMART_APPS -> showPage(Page.ROUTING)
             Page.DIAGNOSTICS, Page.EXPERT -> showPage(Page.SETTINGS)
             Page.IMPORT -> showPage(Page.PROFILES)
         }
@@ -439,7 +424,8 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
             Page.ROUTES -> drawRoutes()
             Page.PROTOCOLS -> drawProtocols()
             Page.ROUTING -> drawRouting()
-            Page.APP_RULES -> drawAppRules()
+            Page.APP_RULES -> drawAppRules(smart = false)
+            Page.SMART_APPS -> drawAppRules(smart = true)
             Page.PROFILES -> drawProfiles()
             Page.SETTINGS -> drawSettings()
             Page.DIAGNOSTICS -> drawDiagnostics()
@@ -460,6 +446,7 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
             Page.PROTOCOLS -> R.string.alink_ref_protocols
             Page.ROUTING -> R.string.alink_ref_routing
             Page.APP_RULES -> R.string.alink_ref_apps
+            Page.SMART_APPS -> R.string.alink_smart_apps
             Page.DIAGNOSTICS -> R.string.alink_ref_diagnostics
             Page.EXPERT -> R.string.alink_ref_expert
             Page.PERMISSIONS -> R.string.alink_ref_onboarding
@@ -920,6 +907,13 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
             getString(R.string.alink_ref_smart), getString(R.string.alink_ref_smart_info), AlinkIcon.ROUTE,
             selected = mode == AlinkTrafficMode.AUTO, enabled = enabled,
         ) { saveTraffic(AlinkTrafficMode.AUTO) }, 8)
+        if (mode == AlinkTrafficMode.AUTO) {
+            body.add(card(getString(R.string.alink_smart_apps), getString(R.string.alink_smart_apps_hint),
+                AlinkIcon.SMARTPHONE, enabled = enabled) {
+                appQuery = ""
+                showPage(Page.SMART_APPS)
+            }, 8)
+        }
         body.add(card(
             getString(R.string.alink_traffic_full), getString(R.string.alink_ref_full_info), AlinkIcon.SHIELD,
             selected = mode == AlinkTrafficMode.FULL, enabled = enabled,
@@ -932,13 +926,6 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
             getString(R.string.alink_ref_domains), getString(R.string.alink_ref_domains_info), AlinkIcon.GLOBE,
             selected = mode == AlinkTrafficMode.DOMAIN, enabled = enabled,
         ) { saveTraffic(AlinkTrafficMode.DOMAIN) }, 8)
-        body.add(label(getString(R.string.alink_ref_allowlist)), 16)
-        val list = preferences.allowlist
-        val summary = if (list == AlinkAllowlist.EMPTY) getString(R.string.alink_ref_allowlist_empty)
-            else getString(R.string.alink_ref_allowlist_count, (list.apps + list.browsers).size, list.domains.size)
-        body.add(card(getString(R.string.alink_rules_import), summary, AlinkIcon.FILE, enabled = enabled) {
-            openRules.launch(arrayOf("application/json", "text/*", "application/octet-stream"))
-        }, 8)
         body.add(text(getString(R.string.alink_ref_routing_inherit), 11, AlinkPalette.muted), 14)
     }
 
@@ -947,45 +934,40 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
         appsLoading = true
         lifecycleScope.launch {
             try {
-                apps = withContext(Dispatchers.IO) {
+                val (installedApps, installedBrowsers) = withContext(Dispatchers.IO) {
                     val installed = AlinkRouting.installedPackages()
                     @Suppress("DEPRECATION")
                     packageManager.getInstalledApplications(0).filter { it.packageName in installed }
                         .map { it.packageName to it.loadLabel(packageManager).toString() }
-                        .sortedWith(compareBy({ it.second.lowercase() }, { it.first }))
+                        .sortedWith(compareBy({ it.second.lowercase() }, { it.first })) to AlinkRouting.installedBrowsers()
                 }
+                apps = installedApps
+                browsers = installedBrowsers
             } finally {
                 appsLoading = false
-                if (page == Page.APP_RULES) redrawInPlace()
+                if (page == Page.APP_RULES || page == Page.SMART_APPS) redrawInPlace()
             }
         }
     }
 
-    private fun drawAppRules(): Unit = with(ui) {
-        val enabled = !settingsLoading && !changing && !waiting && state != State.Connecting && state != State.Stopping
-        val selected = preferences.manual
+    private fun drawAppRules(smart: Boolean): Unit = with(ui) {
+        val enabled = !settingsLoading && !appsLoading && !changing && !waiting &&
+            state != State.Connecting && state != State.Stopping
+        val selected = if (smart) AlinkRouting.smartSelection(browsers, preferences.smartOverrides) else preferences.manual
         val results = column()
         fun renderApps() {
             results.removeAllViews()
             val members = apps.filter { (id, name) -> appQuery.isBlank() || id.contains(appQuery, true) || name.contains(appQuery, true) }
             for ((id, name) in members) {
                 val vpn = id in selected
+                val detail = if (smart && id in browsers) getString(R.string.alink_browser_label, id) else id
                 val status = getString(if (vpn) R.string.alink_ref_via_vpn else R.string.alink_ref_direct)
-                val card = card(name, id, AlinkIcon.SMARTPHONE, enabled = enabled, accent = if (vpn) AlinkPalette.cyan else AlinkPalette.muted)
-                card.minimumHeight = dp(63)
-                card.addView(text(status, 10, if (vpn) AlinkPalette.cyan else AlinkPalette.muted, true).apply {
-                    gravity = Gravity.CENTER
-                    setPadding(dp(8), dp(5), dp(8), dp(5))
-                    background = box(AlinkPalette.raised, 9)
-                })
-                if (enabled) {
-                    card.isFocusable = true
-                    card.setOnClickListener {
-                        val updated = if (vpn) selected - id else selected + id
-                        saveTraffic(AlinkTrafficMode.MANUAL, updated.toList())
-                    }
-                }
-                results.add(card, 8)
+                results.add(card(name, "$status · $detail", AlinkIcon.SMARTPHONE, enabled = enabled,
+                    toggle = vpn, accent = if (vpn) AlinkPalette.cyan else AlinkPalette.muted,
+                ) {
+                    if (smart) saveTraffic(AlinkTrafficMode.AUTO, smartChange = id to !vpn)
+                    else saveTraffic(AlinkTrafficMode.MANUAL, manual = (if (vpn) selected - id else selected + id).toList())
+                }.apply { minimumHeight = dp(63) }, 8)
             }
             if (members.isEmpty() && !appsLoading) results.add(text(getString(R.string.alink_ref_search_empty), 13, AlinkPalette.muted), 12)
         }
@@ -994,8 +976,9 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
             renderApps()
         }, 10)
         body.add(card(
-            getString(R.string.alink_ref_apps_info), getString(R.string.alink_ref_routing_inherit), AlinkIcon.ROUTE,
-            highlighted = true,
+            getString(if (smart) R.string.alink_smart_apps else R.string.alink_ref_apps_info),
+            getString(if (smart) R.string.alink_smart_apps_detail else R.string.alink_ref_routing_inherit),
+            AlinkIcon.ROUTE, highlighted = true,
         ), 13)
         renderApps()
         body.add(results)
@@ -1117,14 +1100,22 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
             }
         }, 8)
         body.add(card(
-            getString(R.string.alink_channel), getString(
-                if (preferences.configuredUpdate) R.string.alink_ref_update_channel_ready else R.string.alink_ref_update_channel_empty,
+            getString(R.string.alink_github_channel), getString(
+                if (preferences.githubUpdate) R.string.alink_github_saved else R.string.alink_github_needed,
             ), AlinkIcon.LOCK, enabled = ready,
+        ) { editGitHubCredential() }, 8)
+        body.add(card(
+            getString(R.string.alink_custom_channel), getString(
+                if (preferences.customUpdate) R.string.alink_ref_update_channel_ready else R.string.alink_custom_channel_default,
+            ), AlinkIcon.SERVER, enabled = ready,
         ) { editUpdateChannel() }, 8)
         body.add(card(
             getString(R.string.update_check), getString(R.string.alink_ref_update_check_version, BuildConfig.VERSION_NAME), AlinkIcon.SEARCH,
             enabled = ready,
-        ) { UpdateActivity.start(this@AlinkActivity) }, 8)
+        ) {
+            if (preferences.customUpdate || preferences.githubUpdate) UpdateActivity.start(this@AlinkActivity)
+            else editGitHubCredential(checkAfter = true)
+        }, 8)
     }
 
     private fun notificationsCard(): LinearLayout = ui.card(
@@ -1319,22 +1310,16 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
         return "${profile.displayType()} · $result"
     }
 
-    private fun importRules(json: String) {
-        if (json.isBlank() || runCatching { AlinkAllowlist.parse(json) }.isFailure) {
-            showMessage(R.string.alink_rules_invalid)
-            return
-        }
-        saveTraffic(AlinkTrafficMode.AUTO, rules = json)
-    }
-
-    private fun saveTraffic(mode: AlinkTrafficMode, manual: List<String>? = null, rules: String? = null) {
+    private fun saveTraffic(mode: AlinkTrafficMode, manual: List<String>? = null, smartChange: Pair<String, Boolean>? = null) {
         if (waiting || changing || state == State.Connecting || state == State.Stopping) return
         changing = true
         lifecycleScope.launch {
             try {
                 val canStart = withContext(Dispatchers.IO) {
                     if (manual != null) DataStore.alinkManualPackages = manual
-                    if (rules != null) DataStore.alinkAllowlist = rules
+                    smartChange?.let { (id, included) ->
+                        DataStore.alinkSmartOverrides = AlinkSmartOverrides.set(DataStore.alinkSmartOverrides, id, included)
+                    }
                     DataStore.alinkTrafficMode = mode.name
                     AlinkRouting.trafficPlan().canStart
                 }
@@ -1349,6 +1334,57 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
         }
     }
 
+    private fun editGitHubCredential(checkAfter: Boolean = false) {
+        val field = EditText(this).apply {
+            setSingleLine()
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            imeOptions = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+            importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+            isSaveEnabled = false
+            setHint(R.string.alink_github_token)
+        }
+        val builder = MaterialAlertDialogBuilder(this).setTitle(R.string.alink_github_channel)
+            .setMessage(R.string.alink_github_setup).setView(field)
+            .setPositiveButton(R.string.alink_github_save, null).setNegativeButton(android.R.string.cancel, null)
+        if (preferences.githubUpdate) {
+            builder.setNeutralButton(R.string.alink_github_remove) { _, _ ->
+                savePreference {
+                    PrivateGitHubUpdates.remove(this@AlinkActivity)
+                    UpdateScheduler.schedule(restart = true)
+                }
+            }
+        } else {
+            builder.setNeutralButton(R.string.alink_github_create) { _, _ -> launchCustomTab(PrivateGitHubUpdates.TOKEN_SETTINGS) }
+        }
+        val dialog = builder.create()
+        dialog.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        dialog.setOnDismissListener { field.text.clear() }
+        dialog.show()
+        val save = dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE)
+        save.setOnClickListener {
+            val value = field.text.toString().trim()
+            if (!PrivateGitHubUpdates.tokenFormat.matches(value)) {
+                field.error = getString(R.string.alink_github_invalid_token)
+                return@setOnClickListener
+            }
+            save.isEnabled = false
+            lifecycleScope.launch {
+                try {
+                    withContext(Dispatchers.IO) { PrivateGitHubUpdates.save(this@AlinkActivity, value) }
+                    dialog.dismiss()
+                    refreshLibrary()
+                    UpdateScheduler.schedule(restart = true)
+                    if (checkAfter) UpdateActivity.start(this@AlinkActivity)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    save.isEnabled = true
+                    field.error = getString(R.string.alink_storage_error)
+                }
+            }
+        }
+    }
+
     private fun editUpdateChannel() = lifecycleScope.launch {
         val saved = withContext(Dispatchers.IO) { DataStore.alinkUpdateUrl }
         val urlField = EditText(this@AlinkActivity).apply {
@@ -1359,8 +1395,8 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
             setHint(R.string.alink_channel_hint)
             setText(saved)
         }
-        val dialog = MaterialAlertDialogBuilder(this@AlinkActivity).setTitle(R.string.alink_channel)
-            .setMessage(R.string.alink_private_source).setView(urlField)
+        val dialog = MaterialAlertDialogBuilder(this@AlinkActivity).setTitle(R.string.alink_custom_channel)
+            .setMessage(R.string.alink_custom_channel_hint).setView(urlField)
             .setPositiveButton(android.R.string.ok, null).setNegativeButton(android.R.string.cancel, null).show()
         dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val entered = urlField.text.toString().trim()
@@ -1570,10 +1606,11 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
                             favorites = DataStore.alinkFavoriteIds.toSet(),
                             traffic = AlinkRouting.trafficMode(),
                             manual = DataStore.alinkManualPackages.toSet(),
-                            allowlist = runCatching { AlinkAllowlist.parse(DataStore.alinkAllowlist) }.getOrDefault(AlinkAllowlist.EMPTY),
+                            smartOverrides = DataStore.alinkSmartOverrides,
                             autoUpdate = DataStore.updateCheckAuto,
                             prefetchUpdate = DataStore.alinkUpdatePrefetch,
-                            configuredUpdate = DataStore.alinkUpdateUrl.isNotBlank() || BuildConfig.ALINK_UPDATE_URL.isNotBlank(),
+                            customUpdate = UpdateChecker.customEndpoint().isNotBlank(),
+                            githubUpdate = PrivateGitHubUpdates.isConfigured(this@AlinkActivity),
                             ipv6 = DataStore.alinkIpv6,
                             mtu = DataStore.vpnMtu,
                             dns = DataStore.alinkRemoteDns,

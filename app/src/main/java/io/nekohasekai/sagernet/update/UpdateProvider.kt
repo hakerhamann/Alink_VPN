@@ -14,12 +14,17 @@ internal interface UpdateProvider {
     fun latest(client: OkHttpClient): JSONObject
 }
 
-internal class SignedManifestProvider(url: String, private val publicKey: String) : UpdateProvider {
+internal class SignedManifestProvider(
+    url: String,
+    private val publicKey: String,
+    private val privateRequest: Request? = null,
+) : UpdateProvider {
     private val endpoint = secureUrl(url)
 
     override fun latest(client: OkHttpClient): JSONObject {
-        val request = Request.Builder().url(endpoint).header("Accept", "application/json").build()
+        val request = privateRequest ?: Request.Builder().url(endpoint).header("Accept", "application/json").build()
         client.newCall(request).execute().use { response ->
+            if (privateRequest != null) PrivateGitHubUpdates.requireAccess(response.code)
             require(response.isSuccessful) { "HTTPS ${response.code}" }
             val body = requireNotNull(response.body)
             val source = body.source()

@@ -2,7 +2,6 @@ package io.nekohasekai.sagernet.outbound.config
 
 import io.nekohasekai.sagernet.outbound.BuildContext
 import io.nekohasekai.sagernet.outbound.Outbound
-import io.nekohasekai.sagernet.route.AlinkTrafficPlan
 import io.nekohasekai.sagernet.route.RouteProfile
 import io.nekohasekai.sagernet.route.RuleSetCatalog
 
@@ -18,7 +17,6 @@ class RoutingInput @JvmOverloads constructor(
     @JvmField val selectors: SelectorStore = SelectorStore.NONE,
     /** Null skips the core check: members are then checked structurally only. */
     @JvmField val memberCheck: MemberCheck? = null,
-    @JvmField val managedTraffic: AlinkTrafficPlan? = null,
 ) {
     companion object {
         /** The built-in Default profile (RouteProfile::GetDefaultChain) and no rule-set names. */

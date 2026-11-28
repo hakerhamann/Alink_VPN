@@ -42,11 +42,8 @@
     <string name="alink_traffic_full">Весь трафик</string>
     <string name="alink_traffic_auto">Автоматически по списку</string>
     <string name="alink_traffic_manual">Выбрать приложения</string>
-    <string name="alink_rules_import">Импортировать список JSON</string>
-    <string name="alink_rules_invalid">Список не принят. Проверьте формат JSON.</string>
     <string name="alink_rules_saved">Настройки маршрутизации сохранены</string>
-    <string name="alink_no_target_apps">Нет установленных приложений для туннеля. Выберите приложения или импортируйте список.</string>
-    <string name="alink_private_source">Введите HTTPS-адрес манифеста, доступный этому устройству в доверенной сети. Не указывайте токены или пароль.</string>
+    <string name="alink_no_target_apps">Нет установленных приложений для туннеля. Выберите приложения в настройках маршрутизации.</string>
     <string name="alink_probe_start">Проверить серверы</string>
     <string name="alink_probe_stop">Отменить проверку</string>
     <string name="alink_probe_ms">%1$d мс</string>

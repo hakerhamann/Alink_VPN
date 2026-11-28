@@ -1,79 +1,63 @@
 package io.nekohasekai.sagernet.route
 
-import io.nekohasekai.sagernet.outbound.json.JsonArray
-import io.nekohasekai.sagernet.outbound.json.JsonInput
-import java.net.IDN
-import java.util.Locale
-
 enum class AlinkTrafficMode { FULL, AUTO, MANUAL, DOMAIN }
 
-data class AlinkAllowlist(val apps: Set<String>, val browsers: Set<String>, val domains: Set<String>) {
-    companion object {
-        val EMPTY = AlinkAllowlist(emptySet(), emptySet(), emptySet())
-        private val packageId = Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+")
-        private val domain = Regex("[a-z0-9-]+(\\.[a-z0-9-]+)+")
-        const val MAX_CHARS = 256 * 1024
+/** Android app counterparts of services approved for GLOBAL on 2026-11-28. The VPS owns domain rules. */
+internal object AlinkGlobalApps {
+    val packages = setOf(
+        "com.google.android.youtube", "com.google.android.apps.youtube.music", // YouTube
+        "org.telegram.messenger", "org.telegram.messenger.web", "org.thunderdog.challegram", // Telegram
+        "com.whatsapp", "com.whatsapp.w4b",
+        "com.instagram.android", "com.instagram.lite",
+        "com.facebook.katana", "com.facebook.lite", "com.facebook.orca",
+        "com.instagram.barcelona", // Threads
+        "com.twitter.android", "com.discord", "com.viber.voip", "org.thoughtcrime.securesms",
+        "com.snapchat.android", "com.linkedin.android", "xyz.blueskyweb.app",
+        "com.openai.chatgpt", "com.anthropic.claude", "com.google.android.apps.bard", "com.microsoft.copilot",
+        "com.spotify.music", "com.spotify.lite", "com.netflix.mediaclient", "com.soundcloud.android",
+        "com.patreon.android", "com.supercell.brawlstars", "com.strava", "com.ticketmaster.mobile.android.na",
+        "com.realtimeboard", // Miro
+        "com.canva.editor", "notion.id", "com.quora.android", "com.chess",
+        "com.google.android.apps.magazines", // Google News
+    )
+}
 
-        fun parse(text: String): AlinkAllowlist {
-            if (text.isBlank()) return EMPTY
-            require(text.length <= MAX_CHARS)
-            val root = requireNotNull(JsonInput.parseObjectOrNull(text))
-            require(root["schema"] == 1L)
-            fun items(key: String): Set<String> {
-                val array = root[key] as? JsonArray ?: error("Missing list")
-                return array.map { requireNotNull(it as? String).trim().also { value -> require(value.isNotEmpty()) } }.toSet()
-            }
-            val apps = items("apps").onEach { require(packageId.matches(it)) }
-            val browsers = items("browsers").onEach { require(packageId.matches(it)) }
-            val domains = items("domains").mapTo(linkedSetOf()) {
-                val host = IDN.toASCII(it.trimEnd('.'), IDN.USE_STD3_ASCII_RULES).lowercase(Locale.ROOT)
-                require(host.length <= 253 && domain.matches(host) && host.any(Char::isLetter))
-                host
-            }
-            require(domains.isEmpty() || browsers.isNotEmpty())
-            return AlinkAllowlist(apps, browsers, domains)
+/** A delta from the built-in selection. Keep explicit choices even if an app is removed or defaults change. */
+internal object AlinkSmartOverrides {
+    fun apply(defaults: Set<String>, overrides: List<String>): Set<String> = defaults.toMutableSet().apply {
+        for (entry in overrides) {
+            if (entry.startsWith("-")) remove(entry.drop(1)) else add(entry)
         }
     }
+
+    fun set(overrides: List<String>, packageId: String, included: Boolean): List<String> =
+        overrides.filterNot { it == packageId || it == "-$packageId" } +
+            if (included) packageId else "-$packageId"
 }
 
 data class AlinkTrafficPlan(
     val mode: AlinkTrafficMode,
-    val apps: Set<String> = emptySet(),
-    val browsers: Set<String> = emptySet(),
-    val domains: Set<String> = emptySet(),
+    val packages: Set<String> = emptySet(),
 ) {
     val restricted: Boolean get() = mode != AlinkTrafficMode.FULL
-    val packages: Set<String> get() = apps + browsers
     val canStart: Boolean get() = !restricted || packages.isNotEmpty()
-    val automatic: Boolean get() = mode == AlinkTrafficMode.AUTO || mode == AlinkTrafficMode.DOMAIN
-
-    fun applyTo(profile: RouteProfile) {
-        if (!automatic) return
-        profile.default_outbound_id = OutboundIds.DIRECT
-        if (apps.isNotEmpty()) profile.rules.add(RouteRule().apply {
-            package_name = apps.toMutableList()
-            outbound_id = OutboundIds.PROXY
-        })
-        if (browsers.isNotEmpty() && domains.isNotEmpty()) profile.rules.add(RouteRule().apply {
-            package_name = browsers.toMutableList()
-            domain_suffix = domains.toMutableList()
-            outbound_id = OutboundIds.PROXY
-        })
-    }
 
     companion object {
-        fun create(mode: AlinkTrafficMode, rules: AlinkAllowlist, manual: Set<String>, installed: Set<String>) =
-            when (mode) {
-                AlinkTrafficMode.FULL -> AlinkTrafficPlan(mode)
-                AlinkTrafficMode.MANUAL -> AlinkTrafficPlan(mode, manual.intersect(installed))
-                AlinkTrafficMode.AUTO -> AlinkTrafficPlan(
-                    mode, (rules.apps - rules.browsers).intersect(installed),
-                    if (rules.domains.isEmpty()) emptySet() else rules.browsers.intersect(installed), rules.domains,
-                )
-                AlinkTrafficMode.DOMAIN -> AlinkTrafficPlan(
-                    mode, browsers = if (rules.domains.isEmpty()) emptySet() else rules.browsers.intersect(installed),
-                    domains = rules.domains,
-                )
+        fun create(
+            mode: AlinkTrafficMode,
+            approved: Set<String>,
+            browsers: Set<String>,
+            manual: Set<String>,
+            overrides: List<String>,
+            installed: Set<String>,
+        ): AlinkTrafficPlan {
+            val selected = when (mode) {
+                AlinkTrafficMode.FULL -> emptySet()
+                AlinkTrafficMode.MANUAL -> manual
+                AlinkTrafficMode.AUTO -> AlinkSmartOverrides.apply(approved + browsers, overrides)
+                AlinkTrafficMode.DOMAIN -> browsers
             }
+            return AlinkTrafficPlan(mode, selected.intersect(installed))
+        }
     }
 }

@@ -78,12 +78,12 @@ object CoreConfigs {
         deferRuleSets: Boolean = false,
         ports: PortLease? = null,
         plan: io.nekohasekai.sagernet.route.AlinkTrafficPlan = AlinkRouting.trafficPlan(),
-        route: RouteProfile = AlinkRouting.profile(profile.outbound, plan),
+        route: RouteProfile = AlinkRouting.profile(profile.outbound),
     ): GeneratedConfig {
         require(AlinkRouting.canTunnel(profile.outbound)) { app.getString(R.string.alink_policy_profile_invalid) }
         val groupName = group(profile.groupId)?.name.orEmpty()
         require(plan.canStart) { app.getString(R.string.alink_no_target_apps) }
-        val routing = SettingsMapper.routingInput(route, plan)
+        val routing = SettingsMapper.routingInput(route)
         val dns = routing.profile?.activeDns()
         val settings = SettingsMapper.generatorSettings(dns).copy(
             deferRuleSets = deferRuleSets,

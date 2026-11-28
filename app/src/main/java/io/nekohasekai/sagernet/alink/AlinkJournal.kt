@@ -3,9 +3,17 @@ package io.nekohasekai.sagernet.alink
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.os.PersistableBundle
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
+import android.os.PersistableBundle
+import android.text.Layout
+import android.util.LruCache
+import android.view.Gravity
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.TextView
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.aidl.ISagerNetService
 import io.nekohasekai.sagernet.ui.LogTail
@@ -24,19 +32,24 @@ internal class AlinkJournal(private val context: Context) {
     private val tail = LogTail(CoreLog.file, 96 * 1024)
     private val lines = ArrayDeque<String>()
     private val responses = LinkedHashMap<String, String>()
-    private val labels = HashMap<String, String>()
+    private data class AppIdentity(val label: String, val icon: Drawable?)
+    private data class AppCard(val container: LinearLayout, val rows: LinearLayout)
+
+    private val identities = LruCache<JournalOwner, AppIdentity>(96)
+    private val cards = LinkedHashMap<JournalOwner, AppCard>()
     private val stampedLine = Regex("""^\d{4}/\d{2}/\d{2} \d{2}:\d{2}:\d{2} """)
     private val redactor = LogRedactor(hideDestinations = false, keepAddresses = true)
     private val timestamp = DateTimeFormatter.ofPattern("yyyy/MM/dd HH:mm:ss", Locale.US).withZone(ZoneId.systemDefault())
     private var snapshot: String? = null
-    private var logView: android.widget.TextView? = null
-    private var summary: android.widget.TextView? = null
+    private var logView: TextView? = null
+    private var summary: TextView? = null
     private var connections: LinearLayout? = null
 
     fun attach(ui: AlinkSurface, body: LinearLayout, copy: () -> Unit) = with(ui) {
         body.add(text(context.getString(R.string.alink_journal_scope), 12, AlinkPalette.muted), 8)
         body.add(button(context.getString(R.string.alink_journal_copy), primary = true, click = copy), 10)
         summary = label(context.getString(R.string.alink_journal_connections)).also { body.add(it, 16) }
+        cards.clear()
         connections = column().also { body.add(it, 8) }
         body.add(label(context.getString(R.string.alink_journal_events)), 15)
         logView = text("", 11, AlinkPalette.ink).apply {
@@ -54,6 +67,7 @@ internal class AlinkJournal(private val context: Context) {
         logView = null
         summary = null
         connections = null
+        cards.clear()
     }
 
     suspend fun follow(ui: AlinkSurface, service: () -> ISagerNetService?) {
@@ -90,50 +104,115 @@ internal class AlinkJournal(private val context: Context) {
         val target = connections ?: return@with
         val data = snapshot?.let { runCatching { JSONObject(it) }.getOrNull() }
         val rows = data?.optJSONArray("rows")
-        val visible = minOf(20, rows?.length() ?: 0)
-        summary?.text = context.getString(R.string.alink_journal_total, visible, data?.optInt("count") ?: 0)
-        for (index in 0 until visible) {
-            val row = rows?.optJSONObject(index) ?: continue
-            val process = row.optString("processPath")
-            val packages = process.substringBefore(" (").ifBlank { process }
-            val appLabel = packages.takeIf { '.' in it && ',' !in it }?.let { pkg ->
-                labels.getOrPut(pkg) {
-                    val manager = context.packageManager
-                    runCatching { manager.getApplicationLabel(manager.getApplicationInfo(pkg, 0)).toString() }
-                        .getOrDefault(pkg)
-                }
-            } ?: process.ifBlank { context.getString(R.string.alink_journal_owner_unknown) }
-            val ip = endpoint(row.optString("destinationIP"), row.optString("destinationPort"))
-            val host = endpoint(row.optString("host"), row.optString("destinationPort"))
-            val destination = listOf(host, ip).filter(String::isNotBlank).distinct().joinToString(" · ")
-            val source = endpoint(row.optString("sourceIP"), row.optString("sourcePort"))
-            val rx = row.optLong("rx")
-            val ready = context.getString(if (rx > 0) R.string.alink_journal_received else R.string.alink_journal_no_response)
-            val transfer = context.getString(R.string.alink_journal_bytes, rx, row.optLong("tx"))
-            val route = row.optString("route")
-            val detail = listOf(
-                process.takeIf { it != appLabel }.orEmpty(),
-                "${row.optString("network").uppercase(Locale.ROOT)}  $source → $destination",
-                listOf(row.optString("type"), route, row.optString("rule")).filter(String::isNotBlank).joinToString(" · "),
-                "$ready · $transfer",
-            ).filter(String::isNotBlank).joinToString("\n")
-            val title = "$appLabel · $destination"
-            val value = "$title\n$detail"
-            val existing = target.getChildAt(index) as? android.widget.TextView
-            if (existing == null) target.add(text(value, 12, AlinkPalette.ink).apply {
-                setPadding(dp(12), dp(9), dp(12), dp(9))
-                background = glass(LiquidShape.PANEL)
-                setTextIsSelectable(true)
-            }, 6) else if (existing.text != value) existing.text = value
-            if (rx > 0) {
-                val id = row.optString("id")
-                if (id !in responses) {
-                    if (responses.size >= 500) responses.remove(responses.keys.first())
-                    responses[id] = "${timestamp.format(Instant.now())} $title · ${detail.replace('\n', ' ')}"
+        val active = (0 until (rows?.length() ?: 0)).mapNotNull { rows?.optJSONObject(it) }
+        val byOwner = active.groupBy { JournalOwner.fromTracker(it.optString("processPath")) }
+        summary?.text = context.getString(R.string.alink_journal_total, active.size, data?.optInt("count") ?: 0)
+
+        val stopped = cards.keys.filterNot(byOwner::containsKey)
+        stopped.forEach { owner -> target.removeView(cards.remove(owner)?.container) }
+        for ((owner, group) in byOwner) {
+            val identity = identity(owner)
+            val card = cards.getOrPut(owner) {
+                appCard(ui, identity, owner.packageName).also { target.add(it.container, 9) }
+            }
+            for ((index, row) in group.withIndex()) {
+                val value = connectionText(row, identity.label)
+                val existing = card.rows.getChildAt(index) as? TextView
+                if (existing == null) {
+                    card.rows.add(text(value, 12).apply {
+                        wrapJournalText()
+                        setPadding(dp(11), dp(8), dp(11), dp(8))
+                        background = box(AlinkPalette.raised, 12, AlinkPalette.edge)
+                        setTextIsSelectable(true)
+                    }, 7)
+                } else if (existing.text != value) {
+                    existing.text = value
                 }
             }
+            if (card.rows.childCount > group.size) {
+                card.rows.removeViews(group.size, card.rows.childCount - group.size)
+            }
         }
-        if (target.childCount > visible) target.removeViews(visible, target.childCount - visible)
+    }
+
+    private fun identity(owner: JournalOwner): AppIdentity {
+        identities.get(owner)?.let { return it }
+        val manager = context.packageManager
+        val pkg = owner.packageName
+        val identity = if (pkg != null) runCatching {
+            val info = manager.getApplicationInfo(pkg, 0)
+            AppIdentity(manager.getApplicationLabel(info).toString().ifBlank { pkg }, manager.getApplicationIcon(info))
+        }.getOrElse { AppIdentity(pkg, null) } else {
+            AppIdentity(owner.process.ifBlank { context.getString(R.string.alink_journal_owner_unknown) }, null)
+        }
+        identities.put(owner, identity)
+        return identity
+    }
+
+    private fun appCard(ui: AlinkSurface, identity: AppIdentity, pkg: String?): AppCard = with(ui) {
+        val details = column()
+        val card = column().apply {
+            setPadding(dp(13), dp(12), dp(13), dp(12))
+            background = glass(LiquidShape.PANEL)
+            add(row().apply {
+                gravity = Gravity.TOP
+                addView(FrameLayout(context).apply {
+                    background = box(AlinkPalette.raised, 11, AlinkPalette.edge)
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                    val artwork = identity.icon?.let { drawable ->
+                        ImageView(context).apply {
+                            scaleType = ImageView.ScaleType.FIT_CENTER
+                            setImageDrawable(drawable.constantState?.newDrawable(context.resources) ?: drawable)
+                        }
+                    } ?: icon(AlinkIcon.SMARTPHONE)
+                    val size = dp(if (identity.icon == null) 20 else 32)
+                    addView(artwork, FrameLayout.LayoutParams(size, size, Gravity.CENTER))
+                }, LinearLayout.LayoutParams(dp(40), dp(40)))
+                addView(column().apply {
+                    add(text(identity.label, 15, strong = true).apply { wrapJournalText() })
+                    if (pkg != null && pkg != identity.label) {
+                        add(text(pkg, 11, AlinkPalette.muted).apply { wrapJournalText() }, 3)
+                    }
+                }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(10) })
+            })
+            add(details, 3)
+        }
+        AppCard(card, details)
+    }
+
+    private fun TextView.wrapJournalText() {
+        setHorizontallyScrolling(false)
+        includeFontPadding = true
+        breakStrategy = Layout.BREAK_STRATEGY_SIMPLE
+        hyphenationFrequency = Layout.HYPHENATION_FREQUENCY_NONE
+    }
+
+    private fun connectionText(row: JSONObject, appLabel: String): String {
+        val port = row.optString("destinationPort")
+        val ip = endpoint(row.optString("destinationIP"), port)
+        val host = endpoint(row.optString("host"), port)
+        val destination = listOf(host, ip).filter(String::isNotBlank).distinct().joinToString(" · ")
+        val source = endpoint(row.optString("sourceIP"), row.optString("sourcePort"))
+        val rx = row.optLong("rx")
+        val ready = context.getString(if (rx > 0) R.string.alink_journal_received else R.string.alink_journal_no_response)
+        val transfer = context.getString(R.string.alink_journal_bytes, rx, row.optLong("tx"))
+        val route = listOf(row.optString("type"), row.optString("route"), row.optString("rule"))
+            .filter(String::isNotBlank).joinToString(" · ")
+        val network = row.optString("network").uppercase(Locale.ROOT)
+        val detail = listOf(
+            listOf(network, source).filter(String::isNotBlank).joinToString("  "),
+            route,
+            "$ready · $transfer",
+        ).filter(String::isNotBlank).joinToString("\n")
+        val id = row.optString("id")
+        if (rx > 0 && id.isNotBlank() && id !in responses) {
+            if (responses.size >= 500) responses.remove(responses.keys.first())
+            val process = row.optString("processPath").takeUnless { it == appLabel }.orEmpty()
+            val event = listOf(appLabel, process, destination, detail.replace('\n', ' '))
+                .filter(String::isNotBlank).joinToString(" · ")
+            responses[id] = "${timestamp.format(Instant.now())} $event"
+        }
+        return listOf(destination, detail).filter(String::isNotBlank).joinToString("\n")
     }
 
     private fun endpoint(address: String, port: String): String {

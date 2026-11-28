@@ -24,21 +24,26 @@ internal object TunnelHealthProbe {
     suspend fun sample(onReading: (Int?) -> Unit) {
         val client = withContext(Dispatchers.IO) { liveTunnelHttpClient() }
         while (true) {
-            onReading(client.newCall(request).measureResponse { it == 204 })
+            onReading(client.newCall(request).measureResponse { it.code == 204 })
             delay(5_000L)
         }
     }
 }
 
-internal suspend fun Call.measureResponse(accepted: (Int) -> Boolean): Int? = suspendCancellableCoroutine { continuation ->
+internal suspend fun Call.measureResponse(accepted: (Response) -> Boolean): Int? = suspendCancellableCoroutine { continuation ->
     val start = SystemClock.elapsedRealtime()
     continuation.invokeOnCancellation { cancel() }
     enqueue(object : Callback {
         override fun onFailure(call: Call, e: IOException) = continuation.resume(null)
 
         override fun onResponse(call: Call, response: Response) {
-            val elapsed = (SystemClock.elapsedRealtime() - start).toInt().coerceAtLeast(1)
-            val result = response.use { if (accepted(it.code)) elapsed else null }
+            val result = response.use {
+                try {
+                    if (accepted(it)) (SystemClock.elapsedRealtime() - start).toInt().coerceAtLeast(1) else null
+                } catch (_: IOException) {
+                    null
+                }
+            }
             continuation.resume(result)
         }
     })

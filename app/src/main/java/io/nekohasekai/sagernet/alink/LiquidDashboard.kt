@@ -27,7 +27,7 @@ internal data class LinkDashboardState(
     val profileCount: Int,
     val receiving: Long,
     val sending: Long,
-    val ping: Int,
+    val ping: VpsTunnelLatency.Reading?,
     val seconds: Long,
     val ru: DirectionHealth,
     val global: DirectionHealth,
@@ -63,6 +63,7 @@ internal class LiquidDashboard(
     private val count = ui.text("", 12, AlinkPalette.muted)
     private val rx = ui.text("", 16, strong = true)
     private val tx = ui.text("", 16, strong = true)
+    private val pingLabel = ui.text(context.getString(R.string.liquid_latency), 10, AlinkPalette.muted)
     private val ping = ui.text("", 16, strong = true)
     private val time = ui.text("", 17, strong = true)
     private val metricsGlass = ui.glass(LiquidShape.SHELL, AlinkPalette.cyan, strong = true)
@@ -155,7 +156,7 @@ internal class LiquidDashboard(
                     addView(ui.row().apply {
                         gravity = Gravity.CENTER
                         addView(ui.icon(icon, tint), LinearLayout.LayoutParams(ui.dp(15), ui.dp(15)).apply { marginEnd = ui.dp(5) })
-                        addView(ui.text(context.getString(label), 10, AlinkPalette.muted))
+                        addView(if (value === ping) pingLabel else ui.text(context.getString(label), 10, AlinkPalette.muted))
                     })
                     addView(value.apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(4) })
                 }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = ui.dp(4); marginEnd = ui.dp(4) })
@@ -237,7 +238,10 @@ internal class LiquidDashboard(
         if (current?.profileCount != model.profileCount) count.change(context.resources.getQuantityString(R.plurals.liquid_profiles, model.profileCount, model.profileCount))
         if (current?.receiving != model.receiving) rx.change(speed(model.receiving))
         if (current?.sending != model.sending) tx.change(speed(model.sending))
-        if (current?.ping != model.ping) ping.change(if (model.ping > 0) metricUnits(context.getString(R.string.alink_probe_ms, model.ping)) else "—")
+        if (current == null || current.ping != model.ping) {
+            pingLabel.setText(if (model.ping?.globalRoute == true) R.string.liquid_global_route_latency else R.string.liquid_latency)
+            ping.change(model.ping?.let { metricUnits(context.getString(R.string.alink_probe_ms, it.millis)) } ?: "—")
+        }
         if (current?.seconds != model.seconds) time.change(formatDuration(model.seconds))
         if (current?.ru != model.ru || current.scene != scene) direction(ru, ruDot, model.ru, scene)
         if (current?.global != model.global || current.scene != scene) direction(global, globalDot, model.global, scene)

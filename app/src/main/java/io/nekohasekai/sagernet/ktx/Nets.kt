@@ -34,6 +34,8 @@ import java.net.Socket
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.net.ssl.SSLContext
+import javax.net.ssl.TrustManagerFactory
+import javax.net.ssl.X509TrustManager
 
 const val LOCALHOST = "127.0.0.1"
 
@@ -277,20 +279,22 @@ fun appHttpClient(viaProxy: Boolean, timeoutSeconds: Long = 30): OkHttpClient =
 internal fun liveTunnelHttpClient(): OkHttpClient =
     appHttpClientBuilder(true, 3, loopback = true).foregroundProbe().build()
 
-/**
- * SOCKS sends the numeric destination through the active profile. TLS stays bound to that address and the
- * certificate must match the VPS's service name. The numeric URL keeps the hostname out of cleartext SNI.
- */
+/** Uses a numeric CONNECT target with the VPS's TLS service name and the platform trust store. */
 internal fun vpsTunnelHttpClient(address: String, serviceName: String): OkHttpClient {
-    val client = OkHttpClient()
-    val builder = client.newBuilder().foregroundProbe()
-        .hostnameVerifier { host, session -> host == address && client.hostnameVerifier.verify(serviceName, session) }
-    if (DataStore.mixedInboundDisabled) builder.viaTunnel()
-    else {
-        builder.proxy(Proxy(Proxy.Type.SOCKS, InetSocketAddress(LOCALHOST, DataStore.inboundSocksPort)))
-        if (DataStore.inboundAuth) SocksAuthenticator.install()
-    }
-    return builder.build()
+    val verifier = OkHttpClient().hostnameVerifier
+    val trust = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm()).apply {
+        init(null as java.security.KeyStore?)
+    }.trustManagers.filterIsInstance<X509TrustManager>().single()
+    val tls = SSLContext.getInstance("TLS").apply { init(null, arrayOf(trust), null) }
+    val baseSpec = if (DataStore.appTLSVersion == "1.3") {
+        ConnectionSpec.Builder(ConnectionSpec.RESTRICTED_TLS).tlsVersions(TlsVersion.TLS_1_3).build()
+    } else ConnectionSpec.MODERN_TLS
+    return appHttpClientBuilder(true, 3, loopback = true).foregroundProbe()
+        .sslSocketFactory(ServiceNameSocketFactory(tls.socketFactory, serviceName), trust)
+        // The factory supplied SNI. Older Android OkHttp adapters would otherwise overwrite it with the URL's IP.
+        .connectionSpecs(listOf(ConnectionSpec.Builder(baseSpec).supportsTlsExtensions(false).build()))
+        .hostnameVerifier { host, session -> host == address && verifier.verify(serviceName, session) }
+        .build()
 }
 
 private fun OkHttpClient.Builder.foregroundProbe(): OkHttpClient.Builder = this

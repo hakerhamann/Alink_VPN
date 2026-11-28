@@ -81,4 +81,5 @@
     <string name="alink_journal_copied">Journal copied</string>
     <string name="alink_journal_copied_partial">Copied the newest events that fit in the clipboard</string>
     <string name="alink_journal_copy_failed">Could not copy the journal</string>
+    <string name="liquid_global_route_latency">GLOBAL route</string>
 </resources>

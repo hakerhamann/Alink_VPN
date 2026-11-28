@@ -79,6 +79,8 @@ object CoreConfigs {
         ports: PortLease? = null,
         plan: io.nekohasekai.sagernet.route.AlinkTrafficPlan = AlinkRouting.trafficPlan(),
         route: RouteProfile = AlinkRouting.profile(profile.outbound),
+        journalPort: Int = 0,
+        journalSecret: String = "",
     ): GeneratedConfig {
         require(AlinkRouting.canTunnel(profile.outbound)) { app.getString(R.string.alink_policy_profile_invalid) }
         val groupName = group(profile.groupId)?.name.orEmpty()
@@ -101,7 +103,12 @@ object CoreConfigs {
             inboundAddress = "127.0.0.1",
             adblockEnable = false,
             ntpEnabled = false,
-            clashApiEnabled = false,
+            logLevel = "debug",
+            clashApiEnabled = journalPort > 0 && journalSecret.isNotEmpty(),
+            clashApiListen = "127.0.0.1",
+            clashApiPort = journalPort,
+            clashApiSecret = journalSecret,
+            clashApiExternalUi = "",
             apiPort = -9091,
             exitThrough = io.nekohasekai.sagernet.outbound.config.ExitThrough.SERVER,
         )

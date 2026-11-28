@@ -62,7 +62,7 @@
     <string name="alink_ref_orb_cancel">Cancel connection</string>
     <string name="alink_ref_latency">Latency</string>
     <string name="alink_ref_speed">Speed</string>
-    <string name="alink_ref_speed_value">%1$.1f Mbit/s</string>
+    <string name="alink_ref_speed_value">%1$.1f kbit/s</string>
     <string name="alink_ref_favorite">Add to favorites</string>
     <string name="alink_ref_unfavorite">Remove from favorites</string>
     <string name="alink_ref_favorites">Favorites</string>

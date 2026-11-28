@@ -264,7 +264,7 @@ internal class LiquidDashboard(
     }
 
     private fun speed(value: Long) = if (value < 0) "—"
-        else metricUnits(context.getString(R.string.alink_ref_speed_value, value * 8.0 / 1_000_000))
+        else metricUnits(context.getString(R.string.alink_ref_speed_value, value * 8.0 / 1_000))
 
     private fun metricUnits(value: String) = SpannableString(value).apply {
         val separator = indexOf(' ')

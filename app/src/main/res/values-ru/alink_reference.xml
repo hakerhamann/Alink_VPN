@@ -62,7 +62,7 @@
     <string name="alink_ref_orb_cancel">Отменить подключение</string>
     <string name="alink_ref_latency">Пинг</string>
     <string name="alink_ref_speed">Скорость</string>
-    <string name="alink_ref_speed_value">%1$.1f Мбит/с</string>
+    <string name="alink_ref_speed_value">%1$.1f кбит/с</string>
     <string name="alink_ref_favorite">В избранное</string>
     <string name="alink_ref_unfavorite">Убрать из избранного</string>
     <string name="alink_ref_favorites">Избранные</string>

@@ -65,4 +65,22 @@
     <string name="liquid_auto_priority">Приоритетная подписка</string>
     <string name="liquid_auto_no_priority">Без приоритета</string>
     <string name="liquid_auto_priority_hint">Рабочие подключения этой подписки проверяются с приоритетом. При включённом восстановлении другие подписки могут служить резервом.</string>
+    <string name="alink_journal">Журнал</string>
+    <string name="alink_journal_hint">Соединения, DNS и события VPN в реальном времени</string>
+    <string name="alink_journal_scope">Трафик, который видит ALink. Приложения вне туннеля и зашифрованные запросы браузеров могут быть скрыты. История ограничена локальным буфером.</string>
+    <string name="alink_journal_copy">Копировать журнал</string>
+    <string name="alink_journal_connections">Активные соединения</string>
+    <string name="alink_journal_total">Активные соединения · %1$d из %2$d</string>
+    <string name="alink_journal_events">Последние события ядра и DNS</string>
+    <string name="alink_journal_empty">Ожидаем события</string>
+    <string name="alink_journal_owner_unknown">Приложение не определено</string>
+    <string name="alink_journal_received">Получены данные</string>
+    <string name="alink_journal_no_response">Входящих данных пока нет</string>
+    <string name="alink_journal_bytes">↓ %1$d Б   ↑ %2$d Б</string>
+    <string name="alink_journal_copy_period">Копировать события за последние</string>
+    <string name="alink_journal_minutes">%1$d мин</string>
+    <string name="alink_journal_empty_period">За этот период событий нет</string>
+    <string name="alink_journal_copied">Журнал скопирован</string>
+    <string name="alink_journal_copied_partial">Скопированы последние события, которые поместились в буфер</string>
+    <string name="alink_journal_copy_failed">Не удалось скопировать журнал</string>
 </resources>

@@ -555,7 +555,7 @@ class LogcatFragment : ToolbarFragment(R.layout.layout_logcat),
  * the cut file, or takes the whole file as new when they are gone. Blocking; one poll at a time. A poll only reads: the
  * caller [commit]s its batch once the lines are shown.
  */
-private class LogTail(private val file: File, private val initialBytes: Int) {
+internal class LogTail(private val file: File, private val initialBytes: Int) {
 
     private companion object {
         const val MARK_BYTES = 1024

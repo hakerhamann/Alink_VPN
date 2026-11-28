@@ -88,12 +88,12 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 /** The entire ALink screen flow. The VPN and subscription engines live in the background process. */
 class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
     private enum class Page {
-        WELCOME, PERMISSIONS, TUNNEL, ROUTES, ROUTING, APP_RULES, SMART_APPS, SUBSCRIPTIONS, SETTINGS, AUTO_PICK, DIAGNOSTICS, EXPERT, ABOUT, IMPORT;
+        WELCOME, PERMISSIONS, TUNNEL, ROUTES, ROUTING, APP_RULES, SMART_APPS, SUBSCRIPTIONS, SETTINGS, AUTO_PICK, JOURNAL, EXPERT, ABOUT, IMPORT;
 
         val tab: Page? get() = when (this) {
             WELCOME, PERMISSIONS, IMPORT -> null
             APP_RULES, SMART_APPS -> ROUTING
-            AUTO_PICK, DIAGNOSTICS, EXPERT, ABOUT -> SETTINGS
+            AUTO_PICK, JOURNAL, EXPERT, ABOUT -> SETTINGS
             else -> this
         }
     }
@@ -151,8 +151,8 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
     private var browsers = emptySet<String>()
     private var appsLoading = false
     private var notificationRequested = false
-    private var diagnosticsRunning = false
-    private var diagnosticsLatency: Int? = null
+    private val journal by lazy { AlinkJournal(this) }
+    private val journalVisible = MutableStateFlow(false)
     private var healthGeneration = 0
     private val liveLatencyTarget = MutableStateFlow<Int?>(null)
     private var probe = TestSessionClient.state.value
@@ -328,6 +328,13 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
                 }
             }
         }
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                journalVisible.collectLatest { visible ->
+                    if (visible) journal.follow(ui) { connection.service }
+                }
+            }
+        }
         connection.connect(this, this)
         if (savedInstanceState == null) receiveLink(intent)
     }
@@ -432,7 +439,9 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
         }
         val animate = target != page && liquidSettings.ornaments && ValueAnimator.areAnimatorsEnabled() &&
             lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+        if (page == Page.JOURNAL && target != Page.JOURNAL) journal.detach()
         page = target
+        journalVisible.value = page == Page.JOURNAL
         message = null
         updateMessage()
         scroll.scrollTo(0, 0)
@@ -452,7 +461,7 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
             Page.ROUTES -> showPage(Page.TUNNEL)
             Page.ROUTING -> showPage(Page.TUNNEL)
             Page.APP_RULES, Page.SMART_APPS -> showPage(Page.ROUTING)
-            Page.DIAGNOSTICS -> showPage(Page.SETTINGS)
+            Page.JOURNAL -> showPage(Page.SETTINGS)
             Page.AUTO_PICK, Page.EXPERT, Page.ABOUT -> showPage(Page.SETTINGS)
             Page.IMPORT -> showPage(Page.SUBSCRIPTIONS)
         }
@@ -477,7 +486,7 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
             Page.ABOUT -> drawAbout()
             Page.SETTINGS -> drawSettings()
             Page.AUTO_PICK -> drawAutoPick()
-            Page.DIAGNOSTICS -> drawDiagnostics()
+            Page.JOURNAL -> journal.attach(ui, body, ::copyJournal)
             Page.EXPERT -> drawExpert()
             Page.IMPORT -> drawImport()
         }
@@ -497,7 +506,7 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
             Page.ROUTING -> R.string.alink_ref_routing
             Page.APP_RULES -> R.string.alink_ref_apps
             Page.SMART_APPS -> R.string.alink_smart_apps
-            Page.DIAGNOSTICS -> R.string.alink_ref_diagnostics
+            Page.JOURNAL -> R.string.alink_journal
             Page.EXPERT -> R.string.alink_ref_expert
             Page.PERMISSIONS -> R.string.alink_ref_onboarding
             Page.IMPORT -> R.string.alink_action_add
@@ -519,7 +528,7 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
             val action = when (page) {
                 Page.ROUTES -> iconButton(AlinkIcon.SEARCH, getString(R.string.alink_ref_search)) { search(R.string.alink_ref_search_servers, serverQuery) { serverQuery = it } }
                 Page.SUBSCRIPTIONS -> iconButton(AlinkIcon.PLUS, getString(R.string.alink_action_add)) { showPage(Page.IMPORT) }
-                Page.DIAGNOSTICS -> iconButton(AlinkIcon.COPY, getString(R.string.alink_ref_diagnostics_copy), ::copyDiagnostics)
+                Page.JOURNAL -> iconButton(AlinkIcon.COPY, getString(R.string.alink_journal_copy), ::copyJournal)
                 else -> View(this@AlinkActivity)
             }
             toolbar.addView(action, LinearLayout.LayoutParams(dp(48), dp(48)))
@@ -1121,8 +1130,8 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
         body.add(card(getString(R.string.liquid_system_vpn), getString(R.string.liquid_system_vpn_hint), AlinkIcon.SHIELD) {
             openSystem(Settings.ACTION_VPN_SETTINGS)
         }, 8)
-        body.add(card(getString(R.string.alink_ref_diagnostics), getString(R.string.alink_ref_diagnostics_hint), AlinkIcon.ACTIVITY) {
-            showPage(Page.DIAGNOSTICS)
+        body.add(card(getString(R.string.alink_journal), getString(R.string.alink_journal_hint), AlinkIcon.ACTIVITY) {
+            showPage(Page.JOURNAL)
         }, 10)
         body.add(card(getString(R.string.alink_ref_expert), getString(R.string.alink_ref_expert_hint), AlinkIcon.TERMINAL) {
             showPage(Page.EXPERT)
@@ -1209,85 +1218,15 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
         }.onFailure { showMessage(R.string.alink_ref_diagnostics_unavailable) }
     }
 
-    private fun drawDiagnostics(): Unit = with(ui) {
-        val result = diagnosticsLatency
-        val color = when {
-            result == null -> AlinkPalette.cyan
-            result > 0 && state.connected -> AlinkPalette.mint
-            else -> AlinkPalette.amber
-        }
-        body.add(centered(if (result != null && result > 0) AlinkIcon.CHECK else AlinkIcon.ACTIVITY, color, 101), 35)
-        body.add(centeredText(when {
-            result == null -> R.string.alink_ref_diagnostics_pending
-            result > 0 && state.connected -> R.string.alink_ref_status_on
-            else -> R.string.alink_ref_diagnostics_unavailable
-        }, 20), 11)
-        body.add(label(getString(R.string.alink_ref_diagnostics_checks)), 27)
-        for ((name, detail) in diagnosticRows()) body.add(card(name, "", AlinkIcon.INFO).apply {
-            minimumHeight = dp(60)
-            isBaselineAligned = false
-            addView(text(detail, 10, AlinkPalette.titanium).apply {
-                typeface = android.graphics.Typeface.MONOSPACE
-                gravity = Gravity.END
-            }, LinearLayout.LayoutParams(0, -2, 1f))
-        }, 8)
-        val actions = row()
-        actions.addView(button(getString(R.string.alink_ref_diagnostics_run), primary = true, click = ::checkConnection)
-            .apply { isEnabled = !diagnosticsRunning }, LinearLayout.LayoutParams(0, -2, 1f))
-        actions.addView(button(getString(R.string.alink_ref_diagnostics_copy), click = ::copyDiagnostics),
-            LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(8) })
-        body.add(actions, 19)
-    }
-
-    private fun diagnosticRows(): List<Pair<String, String>> {
-        fun result(id: Int) = getString(id)
-        val latency = diagnosticsLatency
-        return listOf(
-            result(R.string.alink_ref_diagnostics_transport) to result(
-                if (state.connected) R.string.alink_ref_permission_vpn else R.string.alink_ref_status_off,
-            ),
-            result(R.string.alink_ref_diagnostics_internet) to when {
-                diagnosticsRunning -> result(R.string.alink_probe_wait)
-                latency == null -> result(R.string.alink_ref_diagnostics_pending)
-                latency > 0 -> getString(R.string.alink_probe_ms, latency)
-                else -> result(R.string.alink_ref_diagnostics_unavailable)
-            },
-            result(R.string.alink_ref_diagnostics_dns) to result(R.string.alink_ref_diagnostics_dns_hint),
-            *LiquidDirection.entries.map { side -> side.name to result(when (directions[side]?.health) {
-                DirectionHealth.AVAILABLE -> R.string.liquid_direction_available
-                DirectionHealth.UNAVAILABLE -> R.string.liquid_direction_failed
-                DirectionHealth.CHECKING -> R.string.alink_probe_wait
-                else -> R.string.liquid_direction_unknown
-            }) }.toTypedArray(),
-            result(R.string.alink_ref_routing) to trafficDescription(),
-            result(R.string.alink_ref_diagnostics_redundancy) to
-                getString(R.string.alink_ref_diagnostics_redundancy_count, selector.membersQualified),
-        )
-    }
-
-    private fun checkConnection() {
-        if (diagnosticsRunning) return
-        val service = connection.service
-        if (!state.connected || service == null) {
-            diagnosticsLatency = -1
-            redrawInPlace()
-            return
-        }
-        diagnosticsRunning = true
-        redrawInPlace()
-        val generation = healthGeneration
-        lifecycleScope.launch {
-            val result = withContext(Dispatchers.IO) { runCatching { service.urlTest() }.getOrDefault(-1) }
-            diagnosticsRunning = false
-            diagnosticsLatency = if (generation == healthGeneration && state.connected) result else -1
-            if (page == Page.DIAGNOSTICS) redrawInPlace()
-        }
-    }
-
-    private fun copyDiagnostics() {
-        if (SagerNet.trySetPrimaryClip(diagnosticRows().joinToString("\n") { (title, result) -> "$title — $result" })) {
-            showMessage(R.string.alink_ref_diagnostics_copied)
-        }
+    private fun copyJournal() {
+        val periods = intArrayOf(1, 5, 15, 30, 60)
+        liquidDialog().setTitle(R.string.alink_journal_copy_period)
+            .setItems(periods.map { getString(R.string.alink_journal_minutes, it) }.toTypedArray()) { _, index ->
+                lifecycleScope.launch {
+                    val result = journal.copy(periods[index])
+                    if (page == Page.JOURNAL) showMessage(result)
+                }
+            }.setNegativeButton(android.R.string.cancel, null).show()
     }
 
     private fun drawExpert(): Unit = with(ui) {
@@ -1313,9 +1252,6 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
                 val mtu = value.toIntOrNull()?.takeIf { it in 1280..10000 }
                 if (mtu == null) false else { savePreference(reload = true) { DataStore.vpnMtu = mtu }; true }
             }
-        }, 8)
-        body.add(card(getString(R.string.alink_ref_expert_log), getString(R.string.alink_ref_expert_log_hint), AlinkIcon.TERMINAL) {
-            showPage(Page.DIAGNOSTICS)
         }, 8)
     }
 
@@ -1804,7 +1740,6 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
             healthLatency = 0
             receiveBps = -1
             sendBps = -1
-            diagnosticsLatency = null
             healthGeneration++
             connectedAt = 0L
             switching = false
@@ -1823,7 +1758,7 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
             updateMessage()
         }
         updateTunnel()
-        if (changed && page in listOf(Page.ROUTES, Page.AUTO_PICK, Page.DIAGNOSTICS)) redrawInPlace()
+        if (changed && page in listOf(Page.ROUTES, Page.AUTO_PICK)) redrawInPlace()
     }
 
     override fun onServiceConnected(service: ISagerNetService) {

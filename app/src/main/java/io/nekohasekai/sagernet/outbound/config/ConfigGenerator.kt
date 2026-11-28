@@ -1532,6 +1532,7 @@ class ConfigGenerator @JvmOverloads constructor(
                 "secret" to settings.clashApiSecret,
             )
             if (settings.clashApiExternalUi.isNotEmpty()) clashApi["external_ui"] = settings.clashApiExternalUi
+            else clashApi["access_control_allow_origin"] = JsonArray.of("http://127.0.0.1:${settings.clashApiPort}")
             experimental["clash_api"] = clashApi
         }
         // enabled is unconditional: the same file backs the remote rule-set cache and the auto-selector's last pick.

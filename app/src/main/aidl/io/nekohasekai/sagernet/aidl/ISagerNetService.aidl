@@ -13,6 +13,7 @@ interface ISagerNetService {
 
   // The running instance's URL test in ms, or -2 when it failed through an OpenVPN/OpenConnect exit whose tunnel is up.
   int urlTest();
+  @nullable String connectionJournal();
 
   // Refreshes the running instance's remote rule-sets; blocks up to about 60 s. Returns {"updated":n,"error":"text"}.
   String updateRuleSets();

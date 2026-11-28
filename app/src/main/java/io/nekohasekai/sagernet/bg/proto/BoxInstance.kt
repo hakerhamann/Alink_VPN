@@ -42,6 +42,8 @@ abstract class BoxInstance(
 
     /** The bridge ports [config] listens on (Xray may bind them late), no other box's until [close]. */
     private val ports = PortLease()
+    internal var journalFeed: ConnectionJournalFeed? = null
+        private set
 
     fun isInitialized(): Boolean {
         return ::config.isInitialized && ::box.isInitialized
@@ -62,7 +64,9 @@ abstract class BoxInstance(
         val plan = io.nekohasekai.sagernet.route.AlinkRouting.trafficPlan()
         val route = io.nekohasekai.sagernet.route.AlinkRouting.profile(profile.outbound)
         routeId = if (isCustomFullConfig()) 0L else route.id
-        config = CoreConfigs.buildMain(profile, deferRuleSets, ports, plan, route)
+        journalFeed = runCatching { ConnectionJournalFeed(ports) }.getOrNull()
+        config = CoreConfigs.buildMain(profile, deferRuleSets, ports, plan, route,
+            journalFeed?.port ?: 0, journalFeed?.secret.orEmpty())
     }
 
     protected open suspend fun loadConfig() {

@@ -244,6 +244,9 @@ class BaseService {
             }
         }
 
+        override fun connectionJournal(): String? =
+            data?.takeIf { it.state.connected }?.proxy?.journalFeed?.snapshot()
+
         override fun urlTest(): Int {
             val proxy = data?.proxy?.takeIf { it.isInitialized() } ?: error("core not started")
             try {

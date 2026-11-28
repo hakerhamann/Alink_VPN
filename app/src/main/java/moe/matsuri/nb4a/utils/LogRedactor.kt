@@ -6,7 +6,7 @@ import java.util.regex.Matcher
  * Best-effort redaction of exported log lines: URL paths/queries and credentials, secret and server-naming key/value
  * pairs, UUIDs, base64 keys, public IP addresses and, with [hideDestinations], domain names in connection and DNS lines.
  */
-class LogRedactor(private val hideDestinations: Boolean) {
+class LogRedactor(private val hideDestinations: Boolean, private val keepAddresses: Boolean = false) {
 
     private companion object {
         val URL = Regex("""\b([a-zA-Z][a-zA-Z0-9+.\-]*)://([^\s/@"'<>]*@)?([^\s/?#"'<>]+)([^\s"'<>]*)""")
@@ -41,7 +41,7 @@ class LogRedactor(private val hideDestinations: Boolean) {
                     (if (rest.isNotEmpty()) "/<redacted>" else "")
         }
         s = redactValues(SECRET, s)
-        s = redactValues(SERVER, s)
+        if (!keepAddresses) s = redactValues(SERVER, s)
         s = WIFI_LIST.replaceEach(s) { m -> m.groupValues[1] + "[\"<redacted>\"]" }
         s = WIFI.replaceEach(s) { m -> m.groupValues[1] + m.groupValues[2] + "<redacted>" }
         s = UUID.replace(s, "<uuid>")
@@ -49,6 +49,7 @@ class LogRedactor(private val hideDestinations: Boolean) {
             val v = m.value
             if (v.any(Char::isUpperCase) && v.any(Char::isLowerCase) && v.any(Char::isDigit)) "<key>" else v
         }
+        if (keepAddresses) return s
         s = IPV4.replaceEach(s) { m ->
             val octets = m.groupValues.drop(1).map { it.toInt() }
             if (octets.any { it > 255 } || isPrivate4(octets)) m.value else "<ip>"

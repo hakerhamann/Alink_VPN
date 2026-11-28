@@ -63,4 +63,22 @@
     <string name="liquid_auto_priority">Preferred subscription</string>
     <string name="liquid_auto_no_priority">No preference</string>
     <string name="liquid_auto_priority_hint">Prefer working connections from this subscription. With recovery enabled, other subscriptions can serve as backups.</string>
+    <string name="alink_journal">Journal</string>
+    <string name="alink_journal_hint">Live connections, DNS and VPN events</string>
+    <string name="alink_journal_scope">Traffic handled by ALink. Apps outside the tunnel and queries encrypted by browsers may be invisible here. The event history is limited to the local log buffer.</string>
+    <string name="alink_journal_copy">Copy log</string>
+    <string name="alink_journal_connections">Active connections</string>
+    <string name="alink_journal_total">Active connections · %1$d of %2$d</string>
+    <string name="alink_journal_events">Recent core events and DNS</string>
+    <string name="alink_journal_empty">Waiting for events</string>
+    <string name="alink_journal_owner_unknown">Unknown application</string>
+    <string name="alink_journal_received">Data received</string>
+    <string name="alink_journal_no_response">No incoming data observed yet</string>
+    <string name="alink_journal_bytes">↓ %1$d B   ↑ %2$d B</string>
+    <string name="alink_journal_copy_period">Copy events for the last</string>
+    <string name="alink_journal_minutes">%1$d min</string>
+    <string name="alink_journal_empty_period">No events in this period</string>
+    <string name="alink_journal_copied">Journal copied</string>
+    <string name="alink_journal_copied_partial">Copied the newest events that fit in the clipboard</string>
+    <string name="alink_journal_copy_failed">Could not copy the journal</string>
 </resources>

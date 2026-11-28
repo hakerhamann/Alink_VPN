@@ -274,13 +274,31 @@ fun appHttpClient(viaProxy: Boolean, timeoutSeconds: Long = 30): OkHttpClient =
     appHttpClientBuilder(viaProxy, timeoutSeconds).build()
 
 /** Managed ALink profiles bind their mixed inbound to loopback. Keep every sample inside the current VPN. */
-internal fun liveTunnelHttpClient(): OkHttpClient = appHttpClientBuilder(true, 3, loopback = true)
+internal fun liveTunnelHttpClient(): OkHttpClient =
+    appHttpClientBuilder(true, 3, loopback = true).foregroundProbe().build()
+
+/**
+ * SOCKS sends the numeric destination through the active profile. TLS stays bound to that address and the
+ * certificate must match the VPS's service name. The numeric URL keeps the hostname out of cleartext SNI.
+ */
+internal fun vpsTunnelHttpClient(address: String, serviceName: String): OkHttpClient {
+    val client = OkHttpClient()
+    val builder = client.newBuilder().foregroundProbe()
+        .hostnameVerifier { host, session -> host == address && client.hostnameVerifier.verify(serviceName, session) }
+    if (DataStore.mixedInboundDisabled) builder.viaTunnel()
+    else {
+        builder.proxy(Proxy(Proxy.Type.SOCKS, InetSocketAddress(LOCALHOST, DataStore.inboundSocksPort)))
+        if (DataStore.inboundAuth) SocksAuthenticator.install()
+    }
+    return builder.build()
+}
+
+private fun OkHttpClient.Builder.foregroundProbe(): OkHttpClient.Builder = this
     .callTimeout(3, TimeUnit.SECONDS)
     .protocols(listOf(Protocol.HTTP_1_1))
     .retryOnConnectionFailure(false)
     .followRedirects(false)
     .followSslRedirects(false)
-    .build()
 
 private fun appHttpClientBuilder(
     viaProxy: Boolean,

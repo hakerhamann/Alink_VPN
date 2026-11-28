@@ -19,8 +19,8 @@
     <string name="liquid_disabled">Выключена</string>
     <string name="liquid_system_unknown">Неизвестно</string>
     <string name="liquid_protected_apps">Для выбранных</string>
-    <string name="liquid_auto_profile">Автовыбор профиля</string>
-    <string name="liquid_manual_profile">Ручной выбор профиля</string>
+    <string name="liquid_auto_profile">Автовыбор подключения</string>
+    <string name="liquid_manual_profile">Ручной выбор подключения</string>
     <string name="liquid_profile_optimization">Оптимальная конфигурация</string>
     <string name="liquid_chosen_profile">Выбран %1$s</string>
     <string name="liquid_protocol_off">Протокол неактивен</string>
@@ -51,4 +51,18 @@
         <item quantity="many">%1$d профилей</item>
         <item quantity="other">%1$d профиля</item>
     </plurals>
+    <string name="liquid_no_connection">Нет активного подключения</string>
+    <string name="liquid_system_vpn">Настройки VPN в Android</string>
+    <string name="liquid_system_vpn_hint">Постоянный VPN и блокировка соединений без VPN</string>
+    <string name="liquid_auto_policy">Стратегия выбора</string>
+    <string name="liquid_auto_balanced">Баланс</string>
+    <string name="liquid_auto_fast">Низкая задержка</string>
+    <string name="liquid_auto_economy">Меньше проверок</string>
+    <string name="liquid_auto_policy_detail">Сравнение каждые %1$d с · порог %2$d мс</string>
+    <string name="liquid_auto_threshold_hint">Пока текущее подключение работает, в пределах одного приоритета переключение происходит только при улучшении задержки на величину порога.</string>
+    <string name="liquid_auto_passive">Учитывать сбои трафика</string>
+    <string name="liquid_auto_passive_hint">Учитывать ошибки реальных соединений вместе с результатами проверок.</string>
+    <string name="liquid_auto_priority">Приоритетная подписка</string>
+    <string name="liquid_auto_no_priority">Без приоритета</string>
+    <string name="liquid_auto_priority_hint">Рабочие подключения этой подписки проверяются с приоритетом. При включённом восстановлении другие подписки могут служить резервом.</string>
 </resources>

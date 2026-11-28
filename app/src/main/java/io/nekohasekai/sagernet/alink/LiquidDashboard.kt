@@ -3,6 +3,7 @@ package io.nekohasekai.sagernet.alink
 import android.content.Context
 import android.graphics.drawable.GradientDrawable
 import android.text.SpannableString
+import android.text.TextUtils
 import android.text.style.RelativeSizeSpan
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
@@ -22,17 +23,12 @@ internal data class LinkDashboardState(
     val buttonText: String,
     val actionEnabled: Boolean,
     val profileTitle: String,
-    val profileDetail: String,
-    val protocol: String,
+    val connectionName: String,
     val profileCount: Int,
     val receiving: Long,
     val sending: Long,
     val ping: Int,
     val seconds: Long,
-    val leakText: String,
-    val leakActive: Boolean,
-    val lockdownText: String,
-    val lockdownActive: Boolean,
     val ru: DirectionHealth,
     val global: DirectionHealth,
 )
@@ -43,9 +39,6 @@ internal class LiquidDashboard(
     body: LinearLayout,
     toggle: () -> Unit,
     profiles: () -> Unit,
-    protocols: () -> Unit,
-    diagnostics: () -> Unit,
-    lockdown: () -> Unit,
     direction: (LiquidDirection) -> Unit,
 ) {
     private val core = LivingCore(context).apply {
@@ -60,17 +53,18 @@ internal class LiquidDashboard(
     private val ruDot = View(context)
     private val globalDot = View(context)
     private val profileTitle = ui.text("", 14, strong = true)
-    private val profileDetail = ui.text("", 11, AlinkPalette.muted)
     private val profileGlass = ui.glass(tint = AlinkPalette.cyan, strong = true, press = true)
-    private val protocol = ui.text("", 12, strong = true)
-    private val protocolGlass = ui.glass(LiquidShape.CHIP, AlinkPalette.cyan, press = true)
+    private val connectionName = ui.text("", 13, strong = true).apply {
+        maxLines = 1
+        ellipsize = TextUtils.TruncateAt.END
+        gravity = Gravity.CENTER
+    }
+    private val connectionGlass = ui.glass(LiquidShape.CHIP, AlinkPalette.cyan)
     private val count = ui.text("", 12, AlinkPalette.muted)
     private val rx = ui.text("", 16, strong = true)
     private val tx = ui.text("", 16, strong = true)
     private val ping = ui.text("", 16, strong = true)
     private val time = ui.text("", 17, strong = true)
-    private val leak = ui.text("", 11)
-    private val block = ui.text("", 11)
     private val metricsGlass = ui.glass(LiquidShape.SHELL, AlinkPalette.cyan, strong = true)
     private var previous: LinkDashboardState? = null
 
@@ -125,22 +119,18 @@ internal class LiquidDashboard(
             minimumHeight = ui.dp(66)
             setPadding(ui.dp(26), ui.dp(9), ui.dp(20), ui.dp(9))
             addView(ui.icon(AlinkIcon.LAYERS, AlinkPalette.ink), LinearLayout.LayoutParams(ui.dp(26), ui.dp(26)))
-            addView(ui.column().apply {
-                addView(profileTitle)
-                addView(profileDetail, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(2) })
-            }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = ui.dp(15) })
+            addView(profileTitle, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = ui.dp(15) })
             addView(ui.icon(AlinkIcon.CHEVRON, AlinkPalette.titanium).apply { rotation = 90f },
                 LinearLayout.LayoutParams(ui.dp(16), ui.dp(16)))
             action(profiles)
         }
-        val protocolChip = ui.row().apply {
+        val connectionLabel = ui.row().apply {
             gravity = Gravity.CENTER
-            background = protocolGlass
+            background = connectionGlass
             minimumHeight = ui.dp(39)
             setPadding(ui.dp(18), ui.dp(6), ui.dp(18), ui.dp(6))
             addView(ui.icon(AlinkIcon.ACTIVITY, AlinkPalette.titanium), LinearLayout.LayoutParams(ui.dp(20), ui.dp(20)))
-            addView(protocol.apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = ui.dp(8) })
-            action(protocols)
+            addView(connectionName, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = ui.dp(8) })
         }
         val totals = ui.row().apply {
             gravity = Gravity.CENTER
@@ -186,35 +176,17 @@ internal class LiquidDashboard(
             })
             addView(time, LinearLayout.LayoutParams(-2, -2).apply { topMargin = ui.dp(2) })
         }
-        val security = ui.row().apply {
-            setPadding(ui.dp(13), 0, ui.dp(13), 0)
-            fun securityItem(title: Int, value: TextView, icon: AlinkIcon, click: () -> Unit) {
-                addView(ui.row().apply {
-                    minimumHeight = ui.dp(59)
-                    addView(FrameLayout(context).apply {
-                        background = ui.glass(LiquidShape.DROP, press = true)
-                        addView(ui.icon(icon, AlinkPalette.ink), FrameLayout.LayoutParams(ui.dp(22), ui.dp(22), Gravity.CENTER))
-                    }, LinearLayout.LayoutParams(ui.dp(52), ui.dp(48)).apply { marginEnd = ui.dp(6) })
-                    addView(ui.column().apply {
-                        addView(ui.text(context.getString(title), 11))
-                        addView(value)
-                    }, LinearLayout.LayoutParams(0, -2, 1f))
-                    action(click)
-                }, LinearLayout.LayoutParams(0, -2, 1f))
-            }
-            securityItem(R.string.liquid_leak, leak, AlinkIcon.ACTIVITY, diagnostics)
-            addView(View(context).apply { setBackgroundColor(alpha(AlinkPalette.edge, 123)) },
-                LinearLayout.LayoutParams(ui.dp(1), ui.dp(35)).apply { marginEnd = ui.dp(9); marginStart = ui.dp(4) })
-            securityItem(R.string.liquid_lockdown, block, AlinkIcon.INFINITY, lockdown)
-        }
         body.addView(statusBand)
         body.addView(hero, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(9) })
         body.addView(profile, LinearLayout.LayoutParams(-1, -2).apply { marginStart = ui.dp(43); marginEnd = ui.dp(43) })
-        body.addView(protocolChip, LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.CENTER; topMargin = ui.dp(4) })
+        body.addView(connectionLabel, LinearLayout.LayoutParams(-1, -2).apply {
+            marginStart = ui.dp(50)
+            marginEnd = ui.dp(50)
+            topMargin = ui.dp(6)
+        })
         body.addView(totals, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(5) })
         body.addView(metrics, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(3) })
         body.addView(duration, LinearLayout.LayoutParams(ui.dp(198), -2).apply { gravity = Gravity.CENTER; topMargin = -ui.dp(8) })
-        body.addView(security, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(9) })
         status.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
     }
 
@@ -255,21 +227,18 @@ internal class LiquidDashboard(
             core.signal = scene; traffic.signal = scene
             metricsGlass.intensity = scene.light
             profileGlass.intensity = scene.light
-            protocolGlass.intensity = scene.light * .7f
+            connectionGlass.intensity = scene.light * .7f
         }
         subtitle.change(model.subtitle)
         if (current?.actionEnabled != model.actionEnabled) core.isEnabled = model.actionEnabled
         if (current?.buttonText != model.buttonText) core.contentDescription = model.buttonText
         profileTitle.change(model.profileTitle)
-        profileDetail.change(model.profileDetail)
-        protocol.change(model.protocol)
+        connectionName.change(model.connectionName)
         if (current?.profileCount != model.profileCount) count.change(context.resources.getQuantityString(R.plurals.liquid_profiles, model.profileCount, model.profileCount))
         if (current?.receiving != model.receiving) rx.change(speed(model.receiving))
         if (current?.sending != model.sending) tx.change(speed(model.sending))
         if (current?.ping != model.ping) ping.change(if (model.ping > 0) metricUnits(context.getString(R.string.alink_probe_ms, model.ping)) else "—")
         if (current?.seconds != model.seconds) time.change(formatDuration(model.seconds))
-        leak.change(model.leakText); leak.setTextColor(if (model.leakActive) AlinkPalette.mint else AlinkPalette.titanium)
-        block.change(model.lockdownText); block.setTextColor(if (model.lockdownActive) AlinkPalette.mint else AlinkPalette.titanium)
         if (current?.ru != model.ru || current.scene != scene) direction(ru, ruDot, model.ru, scene)
         if (current?.global != model.global || current.scene != scene) direction(global, globalDot, model.global, scene)
         traffic.ruHealth = model.ru; traffic.globalHealth = model.global

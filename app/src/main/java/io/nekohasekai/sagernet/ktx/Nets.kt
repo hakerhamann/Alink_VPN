@@ -270,7 +270,23 @@ fun serviceConnected(): Boolean = DataStore.baseService?.data?.state?.connected 
  * A client for app requests that stream their body: [httpGet]'s setup (net_insecure, app_tls_version, the mixed inbound
  * as an HTTP proxy when [viaProxy] and it exists, else the VPN) with OkHttp following redirects itself. Blocking calls.
  */
-fun appHttpClient(viaProxy: Boolean, timeoutSeconds: Long = 30): OkHttpClient {
+fun appHttpClient(viaProxy: Boolean, timeoutSeconds: Long = 30): OkHttpClient =
+    appHttpClientBuilder(viaProxy, timeoutSeconds).build()
+
+/** Managed ALink profiles bind their mixed inbound to loopback. Keep every sample inside the current VPN. */
+internal fun liveTunnelHttpClient(): OkHttpClient = appHttpClientBuilder(true, 3, loopback = true)
+    .callTimeout(3, TimeUnit.SECONDS)
+    .protocols(listOf(Protocol.HTTP_1_1))
+    .retryOnConnectionFailure(false)
+    .followRedirects(false)
+    .followSslRedirects(false)
+    .build()
+
+private fun appHttpClientBuilder(
+    viaProxy: Boolean,
+    timeoutSeconds: Long,
+    loopback: Boolean = false,
+): OkHttpClient.Builder {
     val builder = OkHttpClient.Builder()
         .connectTimeout(timeoutSeconds, TimeUnit.SECONDS)
         .readTimeout(timeoutSeconds, TimeUnit.SECONDS)
@@ -278,7 +294,7 @@ fun appHttpClient(viaProxy: Boolean, timeoutSeconds: Long = 30): OkHttpClient {
     if (viaProxy && DataStore.mixedInboundDisabled) {
         builder.viaTunnel()
     } else if (viaProxy) {
-        val address = DataStore.inboundAddress.let { if (it == "::") LOCALHOST else it }
+        val address = if (loopback) LOCALHOST else DataStore.inboundAddress.let { if (it == "::") LOCALHOST else it }
         builder.proxy(Proxy(Proxy.Type.HTTP, InetSocketAddress(address, DataStore.inboundSocksPort)))
         if (DataStore.inboundAuth) {
             val credential = Credentials.basic(DataStore.inboundUser, DataStore.inboundPass)
@@ -298,7 +314,7 @@ fun appHttpClient(viaProxy: Boolean, timeoutSeconds: Long = 30): OkHttpClient {
             )
         )
     }
-    return builder.build()
+    return builder
 }
 
 /** The body, or null once it exceeds [maxBytes] (0 = no cap). */

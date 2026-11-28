@@ -68,8 +68,8 @@ import io.nekohasekai.sagernet.ktx.launchCustomTab
 import io.nekohasekai.sagernet.outbound.config.DnsServers
 import io.nekohasekai.sagernet.ui.AlinkHealth
 import io.nekohasekai.sagernet.ui.AlinkProfiles
+import io.nekohasekai.sagernet.ui.AlinkAutoPolicy
 import io.nekohasekai.sagernet.ui.profiles.SubscriptionInfoCard
-import io.nekohasekai.sagernet.utils.AlwaysOnVpn
 import io.nekohasekai.sagernet.ui.ScannerActivity
 import io.nekohasekai.sagernet.ui.SubscribeFlows
 import io.nekohasekai.sagernet.ui.VpnAuthActivity
@@ -79,6 +79,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -86,12 +88,12 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 /** The entire ALink screen flow. The VPN and subscription engines live in the background process. */
 class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
     private enum class Page {
-        WELCOME, PERMISSIONS, TUNNEL, ROUTES, PROTOCOLS, ROUTING, APP_RULES, SMART_APPS, PROFILES, SUBSCRIPTIONS, SETTINGS, DIAGNOSTICS, EXPERT, ABOUT, IMPORT;
+        WELCOME, PERMISSIONS, TUNNEL, ROUTES, ROUTING, APP_RULES, SMART_APPS, SUBSCRIPTIONS, SETTINGS, AUTO_PICK, DIAGNOSTICS, EXPERT, ABOUT, IMPORT;
 
         val tab: Page? get() = when (this) {
             WELCOME, PERMISSIONS, IMPORT -> null
-            ROUTES, PROTOCOLS -> PROFILES
-            ROUTING, APP_RULES, SMART_APPS, DIAGNOSTICS, EXPERT, ABOUT -> SETTINGS
+            APP_RULES, SMART_APPS -> ROUTING
+            AUTO_PICK, DIAGNOSTICS, EXPERT, ABOUT -> SETTINGS
             else -> this
         }
     }
@@ -100,7 +102,7 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
 
     private val destinations = listOf(
         Triple(Page.SUBSCRIPTIONS, R.string.liquid_subscriptions, AlinkIcon.SPARK),
-        Triple(Page.PROFILES, R.string.alink_ref_profiles, AlinkIcon.LAYERS),
+        Triple(Page.ROUTING, R.string.alink_ref_routing, AlinkIcon.ROUTE),
         Triple(Page.SETTINGS, R.string.alink_ref_settings, AlinkIcon.SETTINGS),
     )
 
@@ -137,8 +139,6 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
     private var connectedAt = 0L
     private var switching = false
     private var directionEpoch = 0
-    private var lockdown = AlwaysOnVpn.State.UNKNOWN
-    private var changingImportFrom = Page.PROFILES
     private val sourceErrors = mutableSetOf<Long>()
     private val directions = mutableMapOf<LiquidDirection, DirectionReading>()
     private var regionSheet: (() -> Unit)? = null
@@ -146,12 +146,7 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
     private var preferences = Preferences()
     private var serverFilter = ServerFilter.AUTO
     private var serverQuery = ""
-    private var protocolQuery = ""
     private var appQuery = ""
-    private var routingBack = Page.SETTINGS
-    private var profileSelectionBack = Page.TUNNEL
-    private var diagnosticsBack = Page.SETTINGS
-    private var protocolBack = Page.ROUTES
     private var apps = emptyList<Pair<String, String>>()
     private var browsers = emptySet<String>()
     private var appsLoading = false
@@ -159,6 +154,7 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
     private var diagnosticsRunning = false
     private var diagnosticsLatency: Int? = null
     private var healthGeneration = 0
+    private val liveLatencyTarget = MutableStateFlow<Int?>(null)
     private var probe = TestSessionClient.state.value
     private var waiting = false
     private var requestingConsent = false
@@ -183,7 +179,9 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
         val introduced: Boolean = false,
         val boot: Boolean = false,
         val recover: Boolean = true,
-        val protocol: String = "",
+        val autoPolicy: AlinkAutoPolicy = AlinkAutoPolicy.BALANCED,
+        val passive: Boolean = true,
+        val preferredSource: Long = 0L,
         val favorites: Set<String> = emptySet(),
         val traffic: AlinkTrafficMode = AlinkTrafficMode.FULL,
         val manual: Set<String> = emptySet(),
@@ -238,11 +236,6 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
         page = savedInstanceState?.getString("page")?.let { saved ->
             Page.entries.firstOrNull { it.name == saved }
         } ?: Page.TUNNEL
-        routingBack = if (savedInstanceState?.getBoolean("routingFromHome") == true) Page.TUNNEL else Page.SETTINGS
-        profileSelectionBack = if (savedInstanceState?.getBoolean("selectionFromProfiles") == true) Page.PROFILES else Page.TUNNEL
-        diagnosticsBack = if (savedInstanceState?.getBoolean("diagnosticsFromHome") == true) Page.TUNNEL else Page.SETTINGS
-        protocolBack = if (savedInstanceState?.getBoolean("protocolFromHome") == true) Page.TUNNEL else Page.ROUTES
-        changingImportFrom = if (savedInstanceState?.getBoolean("importFromSubscriptions") == true) Page.SUBSCRIPTIONS else Page.PROFILES
         requestingConsent = savedInstanceState?.getBoolean("requestingConsent") ?: false
         waiting = requestingConsent
         makeShell()
@@ -287,7 +280,7 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 TestSessionClient.state.collect { next ->
                     probe = next
-                    if (page == Page.ROUTES || page == Page.PROFILES) {
+                    if (page == Page.ROUTES) {
                         val offset = scroll.scrollY
                         drawPage()
                         scroll.post { scroll.scrollTo(0, offset) }
@@ -297,24 +290,23 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
         }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                while (true) {
-                    val service = connection.service
-                    if (page != Page.TUNNEL || !state.connected || service == null || probe.running) {
-                        delay(500)
-                        continue
-                    }
-                    val generation = healthGeneration
-                    val latency = withContext(Dispatchers.IO) { runCatching { service.urlTest() }.getOrDefault(-1) }
-                    if (generation == healthGeneration && service == connection.service && page == Page.TUNNEL) {
-                        hasCheckedHealth = true
-                        healthLatency = latency
-                        healthy = latency > 0 && state.connected
-                        switching = false
+                liveLatencyTarget.collectLatest { generation ->
+                    if (generation == null) return@collectLatest
+                    var failures = 0
+                    LiveTunnelLatency.sample { latency ->
+                        if (generation != healthGeneration || page != Page.TUNNEL || !state.connected) return@sample
+                        healthLatency = latency ?: 0
+                        if (latency != null) {
+                            failures = 0
+                            hasCheckedHealth = true
+                            healthy = true
+                            switching = false
+                        } else if (++failures >= 3) {
+                            hasCheckedHealth = true
+                            healthy = false
+                            switching = false
+                        }
                         updateTunnel()
-                    }
-                    for (tick in 0 until 30) {
-                        if (generation != healthGeneration) break
-                        delay(500)
                     }
                 }
             }
@@ -347,12 +339,7 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putString("page", page.name)
-        outState.putBoolean("routingFromHome", routingBack == Page.TUNNEL)
-        outState.putBoolean("selectionFromProfiles", profileSelectionBack == Page.PROFILES)
-        outState.putBoolean("diagnosticsFromHome", diagnosticsBack == Page.TUNNEL)
-        outState.putBoolean("protocolFromHome", protocolBack == Page.TUNNEL)
         outState.putBoolean("requestingConsent", requestingConsent)
-        outState.putBoolean("importFromSubscriptions", changingImportFrom == Page.SUBSCRIPTIONS)
         super.onSaveInstanceState(outState)
     }
 
@@ -368,13 +355,14 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
 
     override fun onResume() {
         super.onResume()
-        lockdown = AlwaysOnVpn.state()
         motion.start()
         updateTunnel()
     }
 
     override fun onPause() {
         healthGeneration++
+        healthLatency = 0
+        liveLatencyTarget.value = null
         motion.stop()
         super.onPause()
     }
@@ -437,13 +425,10 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
         if (page == Page.IMPORT && target != Page.IMPORT) {
             getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(root.windowToken, 0)
         }
-        if (page == Page.TUNNEL && target != Page.TUNNEL) healthGeneration++
-        if (target == Page.ROUTES && page in setOf(Page.PROFILES, Page.TUNNEL)) profileSelectionBack = page
-        if (target == Page.DIAGNOSTICS && page != Page.DIAGNOSTICS) {
-            diagnosticsBack = if (page == Page.TUNNEL) Page.TUNNEL else Page.SETTINGS
-        }
-        if (target == Page.IMPORT && page != Page.IMPORT) {
-            changingImportFrom = if (page == Page.SUBSCRIPTIONS) Page.SUBSCRIPTIONS else Page.PROFILES
+        if (page == Page.TUNNEL && target != Page.TUNNEL) {
+            healthGeneration++
+            healthLatency = 0
+            liveLatencyTarget.value = null
         }
         val animate = target != page && liquidSettings.ornaments && ValueAnimator.areAnimatorsEnabled() &&
             lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
@@ -463,14 +448,13 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
         when (page) {
             Page.WELCOME, Page.TUNNEL -> finish()
             Page.PERMISSIONS -> showPage(Page.WELCOME)
-            Page.PROFILES, Page.SUBSCRIPTIONS, Page.SETTINGS -> showPage(Page.TUNNEL)
-            Page.ROUTES -> showPage(profileSelectionBack)
-            Page.PROTOCOLS -> showPage(protocolBack)
-            Page.ROUTING -> showPage(routingBack)
+            Page.SUBSCRIPTIONS, Page.SETTINGS -> showPage(Page.TUNNEL)
+            Page.ROUTES -> showPage(Page.TUNNEL)
+            Page.ROUTING -> showPage(Page.TUNNEL)
             Page.APP_RULES, Page.SMART_APPS -> showPage(Page.ROUTING)
-            Page.DIAGNOSTICS -> showPage(diagnosticsBack)
-            Page.EXPERT, Page.ABOUT -> showPage(Page.SETTINGS)
-            Page.IMPORT -> showPage(changingImportFrom)
+            Page.DIAGNOSTICS -> showPage(Page.SETTINGS)
+            Page.AUTO_PICK, Page.EXPERT, Page.ABOUT -> showPage(Page.SETTINGS)
+            Page.IMPORT -> showPage(Page.SUBSCRIPTIONS)
         }
     }
 
@@ -486,14 +470,13 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
             Page.PERMISSIONS -> drawPermissions()
             Page.TUNNEL -> drawTunnel()
             Page.ROUTES -> drawRoutes()
-            Page.PROTOCOLS -> drawProtocols()
             Page.ROUTING -> drawRouting()
             Page.APP_RULES -> drawAppRules(smart = false)
             Page.SMART_APPS -> drawAppRules(smart = true)
-            Page.PROFILES -> drawProfiles()
             Page.SUBSCRIPTIONS -> drawSubscriptions()
             Page.ABOUT -> drawAbout()
             Page.SETTINGS -> drawSettings()
+            Page.AUTO_PICK -> drawAutoPick()
             Page.DIAGNOSTICS -> drawDiagnostics()
             Page.EXPERT -> drawExpert()
             Page.IMPORT -> drawImport()
@@ -507,11 +490,10 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
             Page.WELCOME -> null
             Page.TUNNEL -> R.string.app_name
             Page.ROUTES -> R.string.alink_tab_routes
-            Page.PROFILES -> R.string.alink_ref_profiles
             Page.SUBSCRIPTIONS -> R.string.liquid_subscriptions
             Page.ABOUT -> R.string.liquid_about
             Page.SETTINGS -> R.string.alink_ref_settings
-            Page.PROTOCOLS -> R.string.alink_ref_protocols
+            Page.AUTO_PICK -> R.string.liquid_auto_profile
             Page.ROUTING -> R.string.alink_ref_routing
             Page.APP_RULES -> R.string.alink_ref_apps
             Page.SMART_APPS -> R.string.alink_smart_apps
@@ -535,13 +517,8 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
                 if (home) setPadding(dp(12), 0, 0, 0)
             }, LinearLayout.LayoutParams(0, -2, 1f))
             val action = when (page) {
-                Page.TUNNEL -> iconButton(AlinkIcon.TUNE, getString(R.string.alink_ref_settings)) { showPage(Page.SETTINGS) }
                 Page.ROUTES -> iconButton(AlinkIcon.SEARCH, getString(R.string.alink_ref_search)) { search(R.string.alink_ref_search_servers, serverQuery) { serverQuery = it } }
-                Page.PROTOCOLS -> iconButton(AlinkIcon.INFO, getString(R.string.alink_ref_protocols)) {
-                    liquidDialog().setTitle(R.string.alink_ref_protocols)
-                        .setMessage(R.string.alink_ref_protocol_hint).setPositiveButton(android.R.string.ok, null).show()
-                }
-                Page.PROFILES, Page.SUBSCRIPTIONS -> iconButton(AlinkIcon.PLUS, getString(R.string.alink_action_add)) { showPage(Page.IMPORT) }
+                Page.SUBSCRIPTIONS -> iconButton(AlinkIcon.PLUS, getString(R.string.alink_action_add)) { showPage(Page.IMPORT) }
                 Page.DIAGNOSTICS -> iconButton(AlinkIcon.COPY, getString(R.string.alink_ref_diagnostics_copy), ::copyDiagnostics)
                 else -> View(this@AlinkActivity)
             }
@@ -595,8 +572,7 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
         dashboard = LiquidDashboard(this, ui, body,
             toggle = {
                 if (state.connected && linkScene() == LinkScene.ERROR) SagerNet.reloadService() else toggleVpn()
-            }, profiles = { showPage(Page.ROUTES) }, protocols = { protocolBack = Page.TUNNEL; showPage(Page.PROTOCOLS) },
-            diagnostics = { showPage(Page.DIAGNOSTICS) }, lockdown = { openSystem(Settings.ACTION_VPN_SETTINGS) },
+            }, profiles = { showPage(if (profiles.isEmpty() && !loading) Page.SUBSCRIPTIONS else Page.ROUTES) },
             direction = ::showDirection,
         )
         updateTunnel()
@@ -618,14 +594,17 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
         val view = dashboard ?: return
         val scene = linkScene()
         val running = state.connected
+        liveLatencyTarget.value = healthGeneration.takeIf { running && connection.service != null }
         backdrop.connected = scene == LinkScene.ACTIVE || scene == LinkScene.DEGRADED
-        val active = if (running) profiles.firstOrNull { it.id == if (automatic) selector.selectedId else selectedId } else null
-        val chosen = if (automatic) null else profiles.firstOrNull { it.id == selectedId }
-        val activeName = active?.displayName() ?: selector.selectedName.ifBlank { runningName.orEmpty() }
-        val detail = when {
-            running && activeName.isNotBlank() -> activeName
-            chosen != null -> getString(R.string.liquid_chosen_profile, chosen.displayName())
-            else -> getString(R.string.liquid_profile_optimization)
+        val connectionName = when {
+            running && selector.active -> selector.selectedName.ifBlank {
+                profiles.firstOrNull { it.id == selector.selectedId }?.displayName().orEmpty()
+            }
+            running -> runningName.orEmpty().takeUnless { automatic }.orEmpty()
+            !automatic -> profiles.firstOrNull { it.id == selectedId }?.displayName().orEmpty()
+            else -> ""
+        }.ifBlank {
+            getString(if (running || state.started || waiting) R.string.alink_verifying else R.string.liquid_no_connection)
         }
         val duration = if (running && connectedAt > 0L) ((SystemClock.elapsedRealtime() - connectedAt) / 1000).coerceAtLeast(0) else 0L
         view.render(LinkDashboardState(
@@ -647,25 +626,12 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
             }),
             actionEnabled = state != State.Stopping && (!loading || state.canStop),
             profileTitle = getString(if (automatic) R.string.liquid_auto_profile else R.string.liquid_manual_profile),
-            profileDetail = detail,
-            protocol = active?.displayType() ?: getString(if (running) R.string.alink_verifying else R.string.liquid_protocol_off),
+            connectionName = connectionName,
             profileCount = profiles.size,
             receiving = if (running) receiveBps else 0L,
             sending = if (running) sendBps else 0L,
             ping = if (running) healthLatency else 0,
             seconds = duration,
-            leakText = getString(when {
-                !running -> R.string.liquid_ready
-                preferences.traffic != AlinkTrafficMode.FULL -> R.string.liquid_protected_apps
-                else -> R.string.liquid_enabled
-            }),
-            leakActive = running,
-            lockdownText = getString(when (lockdown) {
-                AlwaysOnVpn.State.LOCKDOWN -> R.string.liquid_enabled
-                AlwaysOnVpn.State.UNKNOWN -> R.string.liquid_system_unknown
-                else -> R.string.liquid_disabled
-            }),
-            lockdownActive = lockdown == AlwaysOnVpn.State.LOCKDOWN,
             ru = directions[LiquidDirection.RU]?.health ?: DirectionHealth.UNKNOWN,
             global = directions[LiquidDirection.GLOBAL]?.health ?: DirectionHealth.UNKNOWN,
         ))
@@ -826,7 +792,7 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
         val rows = probe.rows
         val sorted = profiles.asSequence()
             .filter { serverFilter != ServerFilter.FAVORITES || it.id.toString() in preferences.favorites }
-            .filter { serverQuery.isBlank() || it.displayName().contains(serverQuery, true) || it.displayType().contains(serverQuery, true) }
+            .filter { serverQuery.isBlank() || it.displayName().contains(serverQuery, true) }
             .sortedWith(compareBy<ProxyEntity> { probeStatus(rows[it.id]).ordinal }
                 .thenBy { rows[it.id]?.latency?.takeIf { ms -> ms > 0 } ?: Int.MAX_VALUE }
                 .thenBy { it.id })
@@ -851,16 +817,21 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
             body.add(text(getString(help), 13, AlinkPalette.muted), 10)
         }
         if (profiles.isNotEmpty()) body.add(probeButton(), 13)
-        body.add(card(
-            getString(R.string.alink_ref_protocols), getString(R.string.alink_ref_protocol_hint), AlinkIcon.BOLT,
-        ) { protocolBack = Page.ROUTES; showPage(Page.PROTOCOLS) }, 10)
+        if (profiles.isEmpty() && !loading) body.add(button(getString(R.string.liquid_subscriptions)) {
+            showPage(Page.SUBSCRIPTIONS)
+        }, 12)
     }
 
     private fun showServer(profile: ProxyEntity) {
         val favorite = profile.id.toString() in preferences.favorites
         val canChoose = !selectionLocked()
         val actions = buildList {
-            if (canChoose) add(getString(R.string.alink_choose_server) to { chooseServer(profile) })
+            if (canChoose) {
+                add(getString(R.string.alink_choose_server) to { chooseServer(profile) })
+                if (sources.none { it.id == profile.groupId }) {
+                    add(getString(R.string.alink_action_remove) to { removeProfile(profile) })
+                }
+            }
             add(getString(if (favorite) R.string.alink_ref_unfavorite else R.string.alink_ref_favorite) to { toggleFavorite(profile) })
         }
         liquidDialog().setTitle(profile.displayName())
@@ -894,48 +865,6 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
             TestSpec.KIND_URL, profiles.map { it.id }.toLongArray(),
             url = AlinkProfiles.PROBE_URL, timeoutMs = 6500, concurrency = 3,
         ))
-    }
-
-    private fun drawProtocols(): Unit = with(ui) {
-        val locked = selectionLocked()
-        val results = column()
-        fun renderTypes() {
-            results.removeAllViews()
-            val types = profiles.groupBy { it.type }.values
-                .filter { protocolQuery.isBlank() || it.first().displayType().contains(protocolQuery, true) }
-                .sortedBy { it.first().displayType() }
-            for (type in types) {
-                val profile = type.first()
-                results.add(card(
-                    profile.displayType(), getString(R.string.alink_route_count, type.size), AlinkIcon.LAYERS,
-                    selected = automatic && preferences.protocol == profile.type, enabled = !locked,
-                ) { chooseProtocol(profile.type) }, 8)
-            }
-            if (types.isEmpty() && !loading) results.add(text(getString(
-                if (protocolQuery.isBlank()) R.string.alink_ref_protocol_empty else R.string.alink_ref_search_empty,
-            ), 13, AlinkPalette.muted), 12)
-        }
-        body.add(searchField(R.string.alink_ref_search_protocols, protocolQuery) { query ->
-            protocolQuery = query
-            renderTypes()
-        }, 10)
-        body.add(card(
-            getString(R.string.alink_ref_protocol_auto), getString(R.string.alink_ref_protocol_hint), AlinkIcon.BOLT,
-            selected = automatic && preferences.protocol.isBlank(), enabled = !locked && profiles.isNotEmpty(),
-        ) { chooseProtocol("") }, 13)
-        body.add(label(getString(R.string.alink_ref_protocol_manual)), 15)
-        renderTypes()
-        body.add(results)
-        if (locked && state != State.Idle) body.add(text(getString(R.string.alink_routes_locked), 12, AlinkPalette.muted), 11)
-    }
-
-    private fun chooseProtocol(type: String) {
-        if (selectionLocked()) return
-        savePreference {
-            DataStore.alinkProtocol = type
-            DataStore.alinkAutomatic = true
-            if (DataStore.rememberEnable) AlinkProfiles.prepareSelection()
-        }
     }
 
     private fun trafficDescription() = getString(when (preferences.traffic) {
@@ -1031,28 +960,6 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
         body.add(results)
     }
 
-    private fun drawProfiles(): Unit = with(ui) {
-        body.add(card(getString(R.string.alink_tab_routes), getString(R.string.alink_ref_servers_hint), AlinkIcon.LAYERS,
-            highlighted = true) { showPage(Page.ROUTES) }, 7)
-        body.add(label(getString(R.string.alink_ref_connections)), 13)
-        if (profiles.isEmpty() && !loading) {
-            body.add(text(getString(R.string.alink_routes_empty), 13, AlinkPalette.muted), 8)
-        }
-        val activeId = if (state.connected) (if (automatic) selector.selectedId else selectedId) else -1L
-        for ((groupId, items) in profiles.groupBy { it.groupId }) {
-            sources.firstOrNull { it.id == groupId }?.let { body.add(label(it.displayName(), AlinkPalette.muted), 11) }
-            for (profile in items) {
-                val active = profile.id == activeId
-                val details = probeDetail(profile)
-                body.add(card(profile.displayName(), details, AlinkIcon.SHIELD,
-                    selected = active || !automatic && selectedId == profile.id, highlighted = active,
-                    accent = if (active) AlinkPalette.mint else AlinkPalette.titanium,
-                ) { showProfile(profile) }, 8)
-            }
-        }
-        drawImportActions()
-    }
-
     private fun drawSubscriptions(): Unit = with(ui) {
         if (sources.isEmpty() && !loading) body.add(card(getString(R.string.liquid_sources_empty),
             getString(R.string.alink_add_help), AlinkIcon.SPARK, highlighted = true) { showPage(Page.IMPORT) }, 12)
@@ -1116,18 +1023,6 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
         ), 20)
     }
 
-    private fun showProfile(profile: ProxyEntity) {
-        if (sources.any { it.id == profile.groupId } || selectionLocked()) {
-            showServer(profile)
-            return
-        }
-        liquidDialog().setTitle(profile.displayName()).setItems(
-            arrayOf(getString(R.string.alink_choose_server), getString(R.string.alink_action_remove)),
-        ) { _, index ->
-            if (index == 0) chooseServer(profile) else removeProfile(profile)
-        }.show()
-    }
-
     private fun showSource(source: ProxyGroup) {
         val locked = selectionLocked()
         val actions = listOf(R.string.alink_action_refresh, R.string.alink_action_remove)
@@ -1137,6 +1032,57 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
                 if (actions[which] == R.string.alink_action_remove) removeSource(source)
                 else SubscriptionClient.refreshGroup(source.id, showDiff = false)
             }.show()
+    }
+
+    private fun autoPolicyTitle(policy: AlinkAutoPolicy): Int = when (policy) {
+        AlinkAutoPolicy.BALANCED -> R.string.liquid_auto_balanced
+        AlinkAutoPolicy.FAST -> R.string.liquid_auto_fast
+        AlinkAutoPolicy.ECONOMY -> R.string.liquid_auto_economy
+    }
+
+    private fun autoSettingsReady() = !settingsLoading && !changing && !waiting &&
+        state != State.Connecting && state != State.Stopping
+
+    private fun saveAutoPreference(save: () -> Unit) {
+        if (!autoSettingsReady()) return
+        savePreference(reload = automatic && state.connected) {
+            save()
+        }
+    }
+
+    private fun drawAutoPick(): Unit = with(ui) {
+        val ready = autoSettingsReady()
+        body.add(label(getString(R.string.liquid_auto_policy)), 10)
+        for (policy in AlinkAutoPolicy.entries) {
+            val selected = policy == preferences.autoPolicy
+            body.add(card(getString(autoPolicyTitle(policy)),
+                getString(R.string.liquid_auto_policy_detail, policy.intervalSec, policy.toleranceMs),
+                AlinkIcon.SIGNAL, selected = selected, enabled = ready) {
+                if (!selected) saveAutoPreference { DataStore.alinkAutoPolicy = policy.name }
+            }, 8)
+        }
+        body.add(text(getString(R.string.liquid_auto_threshold_hint), 12, AlinkPalette.muted), 10)
+        body.add(card(getString(R.string.liquid_auto_passive), getString(R.string.liquid_auto_passive_hint), AlinkIcon.ACTIVITY,
+            toggle = preferences.passive, enabled = ready) {
+            saveAutoPreference { DataStore.alinkAutoPassive = !DataStore.alinkAutoPassive }
+        }, 17)
+        body.add(card(getString(R.string.alink_ref_recovery), getString(R.string.alink_ref_recovery_hint), AlinkIcon.REFRESH,
+            toggle = preferences.recover, enabled = ready) {
+            saveAutoPreference { DataStore.alinkRecover = !DataStore.alinkRecover }
+        }, 8)
+        val priority = sources.firstOrNull { it.id == preferences.preferredSource }
+        body.add(card(getString(R.string.liquid_auto_priority),
+            priority?.displayName() ?: getString(R.string.liquid_auto_no_priority), AlinkIcon.STAR,
+            enabled = ready && sources.isNotEmpty()) {
+            val options = listOf(0L to getString(R.string.liquid_auto_no_priority)) + sources.map { it.id to it.displayName() }
+            val current = options.indexOfFirst { it.first == priority?.id }.coerceAtLeast(0)
+            liquidDialog().setTitle(R.string.liquid_auto_priority)
+                .setSingleChoiceItems(options.map { it.second }.toTypedArray(), current) { dialog, index ->
+                    dialog.dismiss()
+                    if (current != index) saveAutoPreference { DataStore.alinkAutoPreferredGroup = options[index].first }
+                }.setNegativeButton(android.R.string.cancel, null).show()
+        }, 8)
+        body.add(text(getString(R.string.liquid_auto_priority_hint), 12, AlinkPalette.muted), 8)
     }
 
     private fun drawSettings(): Unit = with(ui) {
@@ -1151,16 +1097,8 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
                 if (enabled && DataStore.alinkAutomatic) AlinkProfiles.prepareSelection()
             }
         }, 10)
-        body.add(card(getString(R.string.alink_ref_recovery), getString(R.string.alink_ref_recovery_hint), AlinkIcon.REFRESH,
-            toggle = preferences.recover, enabled = ready) {
-            savePreference(reload = true) {
-                DataStore.alinkRecover = !DataStore.alinkRecover
-                if (DataStore.alinkAutomatic) AlinkProfiles.prepareSelection()
-            }
-        }, 8)
-        body.add(card(getString(R.string.alink_ref_routing), trafficDescription(), AlinkIcon.ROUTE) {
-            routingBack = Page.SETTINGS
-            showPage(Page.ROUTING)
+        body.add(card(getString(R.string.liquid_auto_profile), getString(autoPolicyTitle(preferences.autoPolicy)), AlinkIcon.BOLT) {
+            showPage(Page.AUTO_PICK)
         }, 8)
         body.add(label(getString(R.string.alink_ref_personal)), 25)
         body.add(card(getString(R.string.alink_ref_appearance), getString(qualityLabel(liquidSettings.quality)), AlinkIcon.SUN) {
@@ -1180,6 +1118,9 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
         }, 8)
         body.add(notificationsCard(), 8)
         body.add(label(getString(R.string.alink_ref_tools)), 25)
+        body.add(card(getString(R.string.liquid_system_vpn), getString(R.string.liquid_system_vpn_hint), AlinkIcon.SHIELD) {
+            openSystem(Settings.ACTION_VPN_SETTINGS)
+        }, 8)
         body.add(card(getString(R.string.alink_ref_diagnostics), getString(R.string.alink_ref_diagnostics_hint), AlinkIcon.ACTIVITY) {
             showPage(Page.DIAGNOSTICS)
         }, 10)
@@ -1692,7 +1633,7 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
             } finally {
                 changing = false
             }
-            if (result != R.string.alink_import_failed && page == Page.IMPORT) showPage(changingImportFrom)
+            if (result != R.string.alink_import_failed && page == Page.IMPORT) showPage(Page.SUBSCRIPTIONS)
             showMessage(result)
             refreshLibrary()
         }
@@ -1746,7 +1687,9 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
                             introduced = DataStore.alinkIntroDone,
                             boot = DataStore.rememberEnable,
                             recover = DataStore.alinkRecover,
-                            protocol = DataStore.alinkProtocol,
+                            autoPolicy = AlinkAutoPolicy.fromStored(DataStore.alinkAutoPolicy),
+                            passive = DataStore.alinkAutoPassive,
+                            preferredSource = DataStore.alinkAutoPreferredGroup,
                             favorites = DataStore.alinkFavoriteIds.toSet(),
                             traffic = AlinkRouting.trafficMode(),
                             manual = DataStore.alinkManualPackages.toSet(),
@@ -1793,7 +1736,7 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
             return
         }
         if (profiles.isEmpty()) {
-            showPage(Page.PROFILES)
+            showPage(Page.SUBSCRIPTIONS)
             return
         }
         if (state != State.Stopped) return
@@ -1880,7 +1823,7 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
             updateMessage()
         }
         updateTunnel()
-        if (changed && page in listOf(Page.ROUTES, Page.PROTOCOLS, Page.DIAGNOSTICS)) redrawInPlace()
+        if (changed && page in listOf(Page.ROUTES, Page.AUTO_PICK, Page.DIAGNOSTICS)) redrawInPlace()
     }
 
     override fun onServiceConnected(service: ISagerNetService) {

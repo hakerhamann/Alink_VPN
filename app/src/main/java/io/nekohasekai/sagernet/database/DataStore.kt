@@ -42,7 +42,9 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var selectedProxy by configurationStore.long(Key.PROFILE_ID)
     var alinkIntroDone by configurationStore.boolean("alink_intro_done")
     var alinkFavoriteIds by configurationStore.stringList("alink_favorite_ids")
-    var alinkProtocol by configurationStore.string("alink_protocol")
+    var alinkAutoPolicy by configurationStore.string("alink_auto_policy")
+    var alinkAutoPassive by configurationStore.boolean("alink_auto_passive") { true }
+    var alinkAutoPreferredGroup by configurationStore.long("alink_auto_preferred_group")
     var alinkRecover by configurationStore.boolean("alink_recover") { true }
     var alinkIpv6 by configurationStore.boolean("alink_ipv6") { true }
     var alinkRemoteDns by configurationStore.string("alink_remote_dns")

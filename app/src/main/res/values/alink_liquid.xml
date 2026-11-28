@@ -19,8 +19,8 @@
     <string name="liquid_disabled">Off</string>
     <string name="liquid_system_unknown">Unknown</string>
     <string name="liquid_protected_apps">Selected apps</string>
-    <string name="liquid_auto_profile">Automatic profile selection</string>
-    <string name="liquid_manual_profile">Manual profile selection</string>
+    <string name="liquid_auto_profile">Automatic connection selection</string>
+    <string name="liquid_manual_profile">Manual connection selection</string>
     <string name="liquid_profile_optimization">Best available configuration</string>
     <string name="liquid_chosen_profile">Selected %1$s</string>
     <string name="liquid_protocol_off">Protocol inactive</string>
@@ -49,4 +49,18 @@
         <item quantity="one">%1$d profile</item>
         <item quantity="other">%1$d profiles</item>
     </plurals>
+    <string name="liquid_no_connection">No active connection</string>
+    <string name="liquid_system_vpn">Android VPN settings</string>
+    <string name="liquid_system_vpn_hint">Always-on VPN and block connections without VPN</string>
+    <string name="liquid_auto_policy">Selection strategy</string>
+    <string name="liquid_auto_balanced">Balanced</string>
+    <string name="liquid_auto_fast">Low latency</string>
+    <string name="liquid_auto_economy">Fewer checks</string>
+    <string name="liquid_auto_policy_detail">Compare every %1$d s · switch threshold %2$d ms</string>
+    <string name="liquid_auto_threshold_hint">While the current connection works, a candidate must improve latency by the threshold to replace it within the same priority group.</string>
+    <string name="liquid_auto_passive">Consider traffic failures</string>
+    <string name="liquid_auto_passive_hint">Use failures in real traffic as well as active checks.</string>
+    <string name="liquid_auto_priority">Preferred subscription</string>
+    <string name="liquid_auto_no_priority">No preference</string>
+    <string name="liquid_auto_priority_hint">Prefer working connections from this subscription. With recovery enabled, other subscriptions can serve as backups.</string>
 </resources>

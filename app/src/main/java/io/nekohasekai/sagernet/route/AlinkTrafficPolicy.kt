@@ -14,11 +14,13 @@ internal object AlinkGlobalApps {
         "com.twitter.android", "com.discord", "com.viber.voip", "org.thoughtcrime.securesms",
         "com.snapchat.android", "com.linkedin.android", "xyz.blueskyweb.app",
         "com.openai.chatgpt", "com.anthropic.claude", "com.google.android.apps.bard", "com.microsoft.copilot",
+        "com.suno.android", "com.grammarly.android.keyboard",
         "com.spotify.music", "com.spotify.lite", "com.netflix.mediaclient", "com.soundcloud.android",
         "com.patreon.android", "com.supercell.brawlstars", "com.strava", "com.ticketmaster.mobile.android.na",
         "com.realtimeboard", // Miro
         "com.canva.editor", "notion.id", "com.quora.android", "com.chess",
         "com.google.android.apps.magazines", // Google News
+        "com.pixabay.pixabayapp", "com.pexels.app",
     )
 }
 

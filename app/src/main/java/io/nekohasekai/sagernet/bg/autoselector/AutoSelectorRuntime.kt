@@ -341,6 +341,7 @@ object AutoSelectorRuntime {
      * pool and the next ones run, unless the pool holds no others.
      */
     private fun onExhausted(run: Run) {
+        if (run.build.selectorId == DataStore.alinkSelector && !DataStore.alinkRecover) return
         if (SagerNet.underlyingNetwork == null) {
             Logs.w("[Auto selector] Every profile is failing, but this device has no network connection — keeping the current pool.")
             return

@@ -28,6 +28,8 @@ class AutoSelector : Outbound("autoselector") {
     /** Case-insensitive regex over the member display name, empty = all. */
     @JvmField var nameFilter: String = ""
 
+    @JvmField var protocolFilter: String = ""
+
     /** Comma-separated ISO codes matched against the members' test_country, empty = all. */
     @JvmField var countryFilter: String = ""
 
@@ -152,6 +154,7 @@ class AutoSelector : Outbound("autoselector") {
             gids = if (gid >= 0) arrayListOf(gid) else ArrayList()
         }
         if (obj.contains("name_filter")) nameFilter = obj.string("name_filter")
+        protocolFilter = obj.string("protocol_filter")
         if (obj.contains("country_filter")) countryFilter = obj.string("country_filter")
         if (obj.contains("build_limit")) buildLimit = intOr(obj["build_limit"], DEFAULT_BUILD_LIMIT)
         if (obj.contains("test_url")) testURL = obj.string("test_url")
@@ -190,6 +193,7 @@ class AutoSelector : Outbound("autoselector") {
         obj["gids"] = idArray(gids)
         obj["name_filter"] = nameFilter
         obj["country_filter"] = countryFilter
+        if (protocolFilter.isNotEmpty()) obj["protocol_filter"] = protocolFilter
         obj["build_limit"] = buildLimit
         obj["test_url"] = testURL
         obj["connectivity_url"] = connectivityURL

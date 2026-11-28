@@ -88,7 +88,7 @@ object CoreConfigs {
         val settings = SettingsMapper.generatorSettings(dns).copy(
             deferRuleSets = deferRuleSets,
             vpnMode = true,
-            ipv6Enabled = true,
+            ipv6Enabled = DataStore.alinkIpv6,
             bypassLan = false,
             enableTunRouting = false,
             perAppEnabled = plan.restricted,

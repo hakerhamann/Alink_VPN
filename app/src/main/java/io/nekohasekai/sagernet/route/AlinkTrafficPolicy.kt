@@ -5,7 +5,7 @@ import io.nekohasekai.sagernet.outbound.json.JsonInput
 import java.net.IDN
 import java.util.Locale
 
-enum class AlinkTrafficMode { FULL, AUTO, MANUAL }
+enum class AlinkTrafficMode { FULL, AUTO, MANUAL, DOMAIN }
 
 data class AlinkAllowlist(val apps: Set<String>, val browsers: Set<String>, val domains: Set<String>) {
     companion object {
@@ -45,7 +45,7 @@ data class AlinkTrafficPlan(
     val restricted: Boolean get() = mode != AlinkTrafficMode.FULL
     val packages: Set<String> get() = apps + browsers
     val canStart: Boolean get() = !restricted || packages.isNotEmpty()
-    val automatic: Boolean get() = mode == AlinkTrafficMode.AUTO
+    val automatic: Boolean get() = mode == AlinkTrafficMode.AUTO || mode == AlinkTrafficMode.DOMAIN
 
     fun applyTo(profile: RouteProfile) {
         if (!automatic) return
@@ -69,6 +69,10 @@ data class AlinkTrafficPlan(
                 AlinkTrafficMode.AUTO -> AlinkTrafficPlan(
                     mode, (rules.apps - rules.browsers).intersect(installed),
                     if (rules.domains.isEmpty()) emptySet() else rules.browsers.intersect(installed), rules.domains,
+                )
+                AlinkTrafficMode.DOMAIN -> AlinkTrafficPlan(
+                    mode, browsers = if (rules.domains.isEmpty()) emptySet() else rules.browsers.intersect(installed),
+                    domains = rules.domains,
                 )
             }
     }

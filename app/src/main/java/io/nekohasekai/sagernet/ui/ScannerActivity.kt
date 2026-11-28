@@ -159,6 +159,10 @@ class ScannerActivity : ThemedActivity(),
 
     /** The main window imports them (SubscribeFlows): the URL choice, deep links, or profiles into the current group. */
     private fun importTexts(texts: List<String>) {
+        if (intent.getBooleanExtra(EXTRA_RETURN_SCAN, false)) {
+            setResult(RESULT_OK, Intent().putExtra(Intent.EXTRA_TEXT, texts.joinToString("\n")))
+            return
+        }
         startActivity(Intent(this, MainActivity::class.java).apply {
             putStringArrayListExtra(MainActivity.EXTRA_IMPORT_TEXTS, ArrayList(texts))
         })
@@ -222,8 +226,10 @@ class ScannerActivity : ThemedActivity(),
         super.onDestroy()
     }
 
-    private companion object {
+    companion object {
+        const val EXTRA_RETURN_SCAN = "return_scan"
+
         /** Long sides in px: a QR code reads at the first, a hi-res photo stays far from the heap limit at both. */
-        val DECODE_SIDES = intArrayOf(2048, 4096)
+        private val DECODE_SIDES = intArrayOf(2048, 4096)
     }
 }

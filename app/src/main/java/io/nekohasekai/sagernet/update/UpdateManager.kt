@@ -11,7 +11,6 @@ import io.nekohasekai.sagernet.bg.ProxyService
 import io.nekohasekai.sagernet.bg.VpnService
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.ktx.Logs
-import io.nekohasekai.sagernet.ktx.USER_AGENT
 import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.ktx.readableMessage
 import kotlinx.coroutines.CancellationException
@@ -25,10 +24,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import okhttp3.Call
-import okhttp3.Request
 import java.io.File
-import java.io.IOException
-import kotlin.coroutines.coroutineContext
 
 /**
  * Main-process updater state shared by [UpdateActivity] and the notifications: one check or download at a time
@@ -139,36 +135,15 @@ object UpdateManager {
         val target = File(dir, expected.name)
         // A verified download is reused when the user retries after cancelling the system dialog.
         if (target.length() == expected.size && UpdateVerifier.sha256(target) == expected.sha256) return target
-        val part = File(dir, expected.name + ".part")
-        part.delete()
-        val request = Request.Builder().url(offer.apk!!.url).header("User-Agent", USER_AGENT).build()
-        val httpCall = UpdateChecker.httpClient(timeoutSeconds = 60).newCall(request)
-        call = httpCall
-        httpCall.execute().use { response ->
-            if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
-            val input = response.body?.byteStream() ?: throw IOException("empty response")
-            part.outputStream().use { out ->
-                val buffer = ByteArray(64 * 1024)
-                var done = 0L
-                var reported = 0L
-                while (true) {
-                    coroutineContext.ensureActive()
-                    val n = input.read(buffer)
-                    if (n < 0) break
-                    out.write(buffer, 0, n)
-                    done += n
-                    if (done > expected.size) throw IOException(app.getString(R.string.update_error_size))
-                    val now = System.currentTimeMillis()
-                    if (now - reported >= 500 || done == expected.size) {
-                        reported = now
-                        _state.value = State.Downloading(offer, done, expected.size)
-                        UpdateNotifications.progress(app, offer, done, expected.size)
-                    }
-                }
-            }
+        // Stage an independent copy in case the next background check replaces its candidate.
+        val prepared = runCatching {
+            UpdateDownload.prepared(app, offer)?.copyTo(target, overwrite = true)
+        }.getOrNull()
+        if (prepared != null) return prepared
+        return UpdateDownload.fetch(app, offer, target, onCall = { call = it }) { done ->
+            _state.value = State.Downloading(offer, done, expected.size)
+            UpdateNotifications.progress(app, offer, done, expected.size)
         }
-        if (!part.renameTo(target)) throw IOException("cannot rename ${part.name}")
-        return target
     }
 
     /** [UpdateReceiver]: the PackageInstaller session result. */

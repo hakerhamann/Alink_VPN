@@ -1,22 +1,31 @@
 package io.nekohasekai.sagernet.alink
 
+import android.Manifest
 import android.app.Activity
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.os.Build
+import android.provider.Settings
+import android.util.TypedValue
 import android.content.Intent
 import android.net.Uri
 import android.net.VpnService
 import android.os.Bundle
 import android.text.InputType
-import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.activity.addCallback
+import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.widget.doAfterTextChanged
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -24,10 +33,12 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import io.nekohasekai.sagernet.BootReceiver
 import io.nekohasekai.sagernet.BuildConfig
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.aidl.ISagerNetService
+import io.nekohasekai.sagernet.aidl.SpeedDisplayData
 import io.nekohasekai.sagernet.bg.BaseService.State
 import io.nekohasekai.sagernet.bg.SagerConnection
 import io.nekohasekai.sagernet.bg.test.TestSpec
@@ -45,10 +56,13 @@ import io.nekohasekai.sagernet.database.ProfileManager
 import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.database.ProxyGroup
 import io.nekohasekai.sagernet.group.SubscriptionClient
+import io.nekohasekai.sagernet.outbound.config.DnsServers
 import io.nekohasekai.sagernet.ui.AlinkProfiles
+import io.nekohasekai.sagernet.ui.ScannerActivity
 import io.nekohasekai.sagernet.ui.SubscribeFlows
 import io.nekohasekai.sagernet.ui.VpnAuthActivity
 import io.nekohasekai.sagernet.update.UpdateActivity
+import io.nekohasekai.sagernet.update.UpdateScheduler
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -59,7 +73,25 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /** The entire ALink screen flow. The VPN and subscription engines live in the background process. */
 class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
-    private enum class Page { TUNNEL, ROUTES, IMPORT }
+    private enum class Page {
+        WELCOME, PERMISSIONS, TUNNEL, ROUTES, PROTOCOLS, ROUTING, APP_RULES, PROFILES, SETTINGS, DIAGNOSTICS, EXPERT, IMPORT;
+
+        val tab: Page? get() = when (this) {
+            WELCOME, PERMISSIONS, IMPORT -> null
+            PROTOCOLS -> ROUTES
+            ROUTING, APP_RULES, DIAGNOSTICS, EXPERT -> SETTINGS
+            else -> this
+        }
+    }
+
+    private enum class ServerFilter { AUTO, FAVORITES, ALL }
+
+    private val destinations = listOf(
+        Triple(Page.TUNNEL, R.string.alink_ref_home, AlinkIcon.HOME),
+        Triple(Page.ROUTES, R.string.alink_tab_routes, AlinkIcon.SERVER),
+        Triple(Page.PROFILES, R.string.alink_ref_profiles, AlinkIcon.PROFILE),
+        Triple(Page.SETTINGS, R.string.alink_ref_settings, AlinkIcon.SETTINGS),
+    )
 
     private val ui by lazy { AlinkSurface(this) }
     private val connection = SagerConnection(SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND, true)
@@ -75,15 +107,34 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
     private var selectedId = 0L
     private var changing = false
     private var healthy = false
+    private var hasCheckedHealth = false
+    private var healthLatency = 0
+    private var speedBps = -1L
+    private var settingsLoading = true
+    private var preferences = Preferences()
+    private var serverFilter = ServerFilter.AUTO
+    private var serverQuery = ""
+    private var protocolQuery = ""
+    private var appQuery = ""
+    private var routingBack = Page.SETTINGS
+    private var protocolBack = Page.ROUTES
+    private var apps = emptyList<Pair<String, String>>()
+    private var appsLoading = false
+    private var notificationRequested = false
+    private var diagnosticsRunning = false
+    private var diagnosticsLatency: Int? = null
     private var healthGeneration = 0
     private var probe = TestSessionClient.state.value
     private var waiting = false
     private var requestingConsent = false
     private var startTimeout: Job? = null
+    private var pendingStart: Job? = null
     private var libraryLoad: Job? = null
     private var message: Int? = null
 
     private lateinit var root: LinearLayout
+    private lateinit var toolbar: LinearLayout
+    private lateinit var navDivider: View
     private lateinit var tabs: LinearLayout
     private lateinit var scroll: ScrollView
     private lateinit var body: LinearLayout
@@ -93,10 +144,40 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
 
     private data class TunnelUi(
         val orbit: AlinkOrbit,
-        val state: TextView,
-        val detail: TextView,
-        val connect: TextView,
-        val route: TextView,
+        val control: LinearLayout,
+        val orbLabel: TextView,
+        val glyph: FrameLayout,
+        val status: TextView,
+        val statusIcon: FrameLayout,
+        val cards: LinearLayout,
+        val metrics: LinearLayout,
+        val ping: TextView,
+        val speed: TextView,
+        val hint: TextView,
+        var lastSignal: AlinkOrbit.Signal? = null,
+        var currentCards: HomeCards? = null,
+    )
+
+    private data class HomeCards(
+        val connected: Boolean, val server: String, val type: String, val automatic: Boolean,
+        val protocol: String, val traffic: AlinkTrafficMode,
+    )
+
+    private data class Preferences(
+        val introduced: Boolean = false,
+        val boot: Boolean = false,
+        val recover: Boolean = true,
+        val protocol: String = "",
+        val favorites: Set<String> = emptySet(),
+        val traffic: AlinkTrafficMode = AlinkTrafficMode.FULL,
+        val manual: Set<String> = emptySet(),
+        val allowlist: AlinkAllowlist = AlinkAllowlist.EMPTY,
+        val autoUpdate: Boolean = false,
+        val prefetchUpdate: Boolean = false,
+        val configuredUpdate: Boolean = false,
+        val ipv6: Boolean = true,
+        val mtu: Int = 1399,
+        val dns: String = "",
     )
 
     private data class Library(
@@ -104,7 +185,22 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
         val sources: List<ProxyGroup>,
         val automatic: Boolean,
         val selectedId: Long,
+        val preferences: Preferences,
     )
+
+    private val onboardVpn: ActivityResultLauncher<Intent> = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        if (page == Page.PERMISSIONS) drawPage()
+    }
+
+    private val notificationPermission: ActivityResultLauncher<String> = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+        if (page == Page.PERMISSIONS || page == Page.SETTINGS) drawPage()
+    }
+
+    private val scan: ActivityResultLauncher<Intent> = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            result.data?.getStringExtra(Intent.EXTRA_TEXT)?.let(::openImport)
+        }
+    }
 
     private val vpnConsent = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         requestingConsent = false
@@ -144,24 +240,28 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        page = savedInstanceState?.getString("page")?.let(Page::valueOf) ?: Page.TUNNEL
+        page = savedInstanceState?.getString("page")?.let { saved ->
+            Page.entries.firstOrNull { it.name == saved }
+        } ?: Page.TUNNEL
+        routingBack = if (savedInstanceState?.getBoolean("routingFromHome") == true) Page.TUNNEL else Page.SETTINGS
+        protocolBack = if (savedInstanceState?.getBoolean("protocolFromHome") == true) Page.TUNNEL else Page.ROUTES
         requestingConsent = savedInstanceState?.getBoolean("requestingConsent") ?: false
         waiting = requestingConsent
         makeShell()
         showPage(page)
         refreshLibrary()
 
-        onBackPressedDispatcher.addCallback(this) {
-            when (page) {
-                Page.TUNNEL -> finish()
-                Page.ROUTES -> showPage(Page.TUNNEL)
-                Page.IMPORT -> showPage(Page.ROUTES)
-            }
-        }
+        onBackPressedDispatcher.addCallback(this) { goBack() }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch {
                     AutoSelectorClient.status.collect {
+                        if (state.connected && it.selectedId != selector.selectedId) {
+                            healthy = false
+                            hasCheckedHealth = false
+                            healthLatency = 0
+                            healthGeneration++
+                        }
                         selector = it
                         updateTunnel()
                     }
@@ -201,9 +301,11 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
                         continue
                     }
                     val generation = healthGeneration
-                    val ok = withContext(Dispatchers.IO) { runCatching { service.urlTest() > 0 }.getOrDefault(false) }
-                    if (generation == healthGeneration && service == connection.service) {
-                        healthy = ok && state.connected
+                    val latency = withContext(Dispatchers.IO) { runCatching { service.urlTest() }.getOrDefault(-1) }
+                    if (generation == healthGeneration && service == connection.service && page == Page.TUNNEL) {
+                        hasCheckedHealth = true
+                        healthLatency = latency
+                        healthy = latency > 0 && state.connected
                         updateTunnel()
                     }
                     delay(15_000)
@@ -221,6 +323,8 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putString("page", page.name)
+        outState.putBoolean("routingFromHome", routingBack == Page.TUNNEL)
+        outState.putBoolean("protocolFromHome", protocolBack == Page.TUNNEL)
         outState.putBoolean("requestingConsent", requestingConsent)
         super.onSaveInstanceState(outState)
     }
@@ -236,7 +340,6 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
     }
 
     override fun onPause() {
-        healthy = false
         healthGeneration++
         tunnel?.orbit?.moving = false
         super.onPause()
@@ -254,33 +357,40 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
 
     private fun makeShell() = with(ui) {
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        root = column().apply { setBackgroundColor(AlinkPalette.base) }
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = false
+            isAppearanceLightNavigationBars = false
+        }
+        root = column().apply { background = backdrop() }
+        toolbar = row()
+        root.add(toolbar)
         scroll = ScrollView(this@AlinkActivity).apply {
             isFillViewport = true
             isVerticalScrollBarEnabled = false
             clipToPadding = false
         }
         body = column()
-        val content = android.widget.FrameLayout(this@AlinkActivity).apply {
-            addView(body, android.widget.FrameLayout.LayoutParams(-1, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
-        }
-        // One narrow reading column on tablets, full width on phones.
-        content.addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
-            val width = minOf(view.width, dp(560))
-            if (body.layoutParams.width != width) {
-                body.layoutParams = body.layoutParams.apply { this.width = width }
+        val content = FrameLayout(this@AlinkActivity).apply {
+            addView(body, FrameLayout.LayoutParams(-1, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
+            addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
+                val width = minOf(view.width, dp(560))
+                if (body.layoutParams.width != width) body.layoutParams = body.layoutParams.apply { this.width = width }
             }
         }
         scroll.addView(content)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        banner = text("", 14, AlinkPalette.amber).apply {
-            setPadding(dp(22), dp(8), dp(22), dp(8))
+        banner = text("", 13, AlinkPalette.amber).apply {
+            setPadding(dp(22), dp(7), dp(22), dp(7))
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
             visibility = View.GONE
         }
         root.add(banner)
-        tabs = row().apply { setPadding(dp(22), dp(7), dp(22), dp(10)) }
-        root.add(tabs)
+        val footer = column().apply { setBackgroundColor(AlinkPalette.navigation) }
+        navDivider = View(this@AlinkActivity).apply { setBackgroundColor(AlinkPalette.edge) }
+        footer.add(navDivider, height = 1)
+        tabs = row()
+        footer.add(tabs)
+        root.add(footer)
         ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
             val keyboard = insets.getInsets(WindowInsetsCompat.Type.ime())
@@ -294,187 +404,908 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
         if (page == Page.IMPORT && target != Page.IMPORT) {
             getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(root.windowToken, 0)
         }
+        if (page == Page.TUNNEL && target != Page.TUNNEL) healthGeneration++
         page = target
         message = null
         updateMessage()
         scroll.scrollTo(0, 0)
         drawPage()
+        if (page == Page.APP_RULES) loadApps()
     }
 
-    private fun drawPage() = with(ui) {
+    private fun goBack() {
+        when (page) {
+            Page.WELCOME, Page.TUNNEL -> finish()
+            Page.PERMISSIONS -> showPage(Page.WELCOME)
+            Page.ROUTES, Page.PROFILES, Page.SETTINGS -> showPage(Page.TUNNEL)
+            Page.PROTOCOLS -> showPage(protocolBack)
+            Page.ROUTING -> showPage(routingBack)
+            Page.APP_RULES -> showPage(Page.ROUTING)
+            Page.DIAGNOSTICS, Page.EXPERT -> showPage(Page.SETTINGS)
+            Page.IMPORT -> showPage(Page.PROFILES)
+        }
+    }
+
+    private fun drawPage(): Unit = with(ui) {
         body.removeAllViews()
-        body.setPadding(dp(22), dp(20), dp(22), dp(18))
+        body.setPadding(dp(22), 0, dp(22), dp(18))
         tunnel = null
         input = null
+        drawNavigation()
         when (page) {
+            Page.WELCOME -> drawWelcome()
+            Page.PERMISSIONS -> drawPermissions()
             Page.TUNNEL -> drawTunnel()
             Page.ROUTES -> drawRoutes()
+            Page.PROTOCOLS -> drawProtocols()
+            Page.ROUTING -> drawRouting()
+            Page.APP_RULES -> drawAppRules()
+            Page.PROFILES -> drawProfiles()
+            Page.SETTINGS -> drawSettings()
+            Page.DIAGNOSTICS -> drawDiagnostics()
+            Page.EXPERT -> drawExpert()
             Page.IMPORT -> drawImport()
-        }
-        tabs.removeAllViews()
-        tabs.visibility = if (page == Page.IMPORT) View.GONE else View.VISIBLE
-        if (page != Page.IMPORT) {
-            listOf(Page.TUNNEL to R.string.alink_tab_tunnel, Page.ROUTES to R.string.alink_tab_routes)
-                .forEachIndexed { index, (target, label) ->
-                    val item = button(getString(label), primary = page == target) {
-                        if (page != target) showPage(target)
-                    }
-                    item.isSelected = page == target
-                    tabs.addView(item, LinearLayout.LayoutParams(0, -2, 1f).apply {
-                        if (index != 0) marginStart = dp(8)
-                    })
-                }
         }
     }
 
-    private fun drawTunnel() = with(ui) {
-        body.add(label("ALINK / VPN"))
-        body.add(text(getString(R.string.alink_tunnel_title), 36, strong = true), 8)
-
-        val card = column().apply {
-            background = box(AlinkPalette.panel, 28, AlinkPalette.edge)
-            setPadding(dp(16), dp(6), dp(16), dp(22))
-            gravity = Gravity.CENTER_HORIZONTAL
+    private fun drawNavigation(): Unit = with(ui) {
+        toolbar.removeAllViews()
+        toolbar.setPadding(dp(4), dp(26), dp(4), dp(10))
+        val title = when (page) {
+            Page.WELCOME -> null
+            Page.TUNNEL -> R.string.app_name
+            Page.ROUTES -> R.string.alink_tab_routes
+            Page.PROFILES -> R.string.alink_ref_profiles
+            Page.SETTINGS -> R.string.alink_ref_settings
+            Page.PROTOCOLS -> R.string.alink_ref_protocols
+            Page.ROUTING -> R.string.alink_ref_routing
+            Page.APP_RULES -> R.string.alink_ref_apps
+            Page.DIAGNOSTICS -> R.string.alink_ref_diagnostics
+            Page.EXPERT -> R.string.alink_ref_expert
+            Page.PERMISSIONS -> R.string.alink_ref_onboarding
+            Page.IMPORT -> R.string.alink_action_add
         }
+        toolbar.visibility = if (title == null) View.GONE else View.VISIBLE
+        if (title != null) {
+            val side = if (page.tab == page && page != Page.ROUTES) iconButton(AlinkIcon.MENU, getString(R.string.alink_ref_menu), ::showMenu)
+            else iconButton(AlinkIcon.BACK, getString(R.string.alink_ref_back), ::goBack)
+            toolbar.addView(side, LinearLayout.LayoutParams(dp(48), dp(48)))
+            toolbar.addView(text(getString(title), 19, strong = true).apply { gravity = Gravity.CENTER },
+                LinearLayout.LayoutParams(0, -2, 1f))
+            val action = when (page) {
+                Page.TUNNEL -> iconButton(AlinkIcon.SETTINGS, getString(R.string.alink_ref_settings)) { showPage(Page.SETTINGS) }
+                Page.ROUTES -> iconButton(AlinkIcon.SEARCH, getString(R.string.alink_ref_search)) { search(R.string.alink_ref_search_servers, serverQuery) { serverQuery = it } }
+                Page.PROTOCOLS -> iconButton(AlinkIcon.INFO, getString(R.string.alink_ref_protocols)) {
+                    MaterialAlertDialogBuilder(this@AlinkActivity).setTitle(R.string.alink_ref_protocols)
+                        .setMessage(R.string.alink_ref_protocol_hint).setPositiveButton(android.R.string.ok, null).show()
+                }
+                Page.PROFILES -> iconButton(AlinkIcon.PLUS, getString(R.string.alink_action_add)) { showPage(Page.IMPORT) }
+                Page.DIAGNOSTICS -> iconButton(AlinkIcon.COPY, getString(R.string.alink_ref_diagnostics_copy), ::copyDiagnostics)
+                else -> View(this@AlinkActivity)
+            }
+            toolbar.addView(action, LinearLayout.LayoutParams(dp(48), dp(48)))
+        }
+
+        tabs.removeAllViews()
+        val tab = page.tab
+        tabs.visibility = if (tab == null) View.GONE else View.VISIBLE
+        navDivider.visibility = tabs.visibility
+        if (tab != null) destinations.forEach { (destination, label, glyph) ->
+            val active = tab == destination
+            val tint = if (active) AlinkPalette.cyan else AlinkPalette.muted
+            val item = column().apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                setPadding(dp(4), dp(13), dp(4), dp(7))
+                minimumHeight = dp(85)
+                isSelected = active
+                isFocusable = true
+                contentDescription = getString(label)
+                background = actionBackground(Color.TRANSPARENT, 0)
+                addView(icon(glyph, tint), LinearLayout.LayoutParams(dp(23), dp(23)))
+                add(text(getString(label), 11, tint, active).apply {
+                    gravity = Gravity.CENTER
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+                }, 8)
+                addView(View(this@AlinkActivity).apply {
+                    setBackgroundColor(if (active) tint else Color.TRANSPARENT)
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                }, LinearLayout.LayoutParams(dp(42), dp(2)).apply { topMargin = dp(8) })
+                setOnClickListener { if (page != destination) showPage(destination) }
+            }
+            tabs.addView(item, LinearLayout.LayoutParams(0, -1, 1f))
+        }
+    }
+
+    private fun showMenu() {
+        MaterialAlertDialogBuilder(this).setTitle(R.string.app_name)
+            .setItems(destinations.map { getString(it.second) }.toTypedArray()) { _, index ->
+                showPage(destinations[index].first)
+            }
+            .show()
+    }
+
+    private fun search(title: Int, current: String, save: (String) -> Unit) {
+        editValue(title, current, InputType.TYPE_CLASS_TEXT) { value ->
+            save(value)
+            scroll.scrollTo(0, 0)
+            drawPage()
+            true
+        }
+    }
+
+    private fun drawTunnel(): Unit = with(ui) {
+        val center = FrameLayout(this@AlinkActivity)
         val orbit = AlinkOrbit(this@AlinkActivity)
-        card.add(orbit, height = 174)
-        val title = text("", 24, strong = true).apply {
+        center.addView(orbit, FrameLayout.LayoutParams(-1, -1))
+        val orbControl = column().apply {
+            gravity = Gravity.CENTER
+            background = actionBackground(Color.TRANSPARENT, 125)
+            minimumWidth = dp(230)
+            minimumHeight = dp(230)
+            isFocusable = true
+            setOnClickListener {
+                if (state.connected && tunnel?.lastSignal == AlinkOrbit.Signal.ERROR) SagerNet.reloadService()
+                else toggleVpn()
+            }
+            accessibilityDelegate = object : View.AccessibilityDelegate() {
+                override fun onInitializeAccessibilityNodeInfo(host: View, info: android.view.accessibility.AccessibilityNodeInfo) {
+                    super.onInitializeAccessibilityNodeInfo(host, info)
+                    info.className = "android.widget.Button"
+                }
+            }
+        }
+        val glyph = FrameLayout(this@AlinkActivity)
+        orbControl.addView(glyph, LinearLayout.LayoutParams(dp(53), dp(53)))
+        val orbLabel = text("", 18, strong = true).apply {
+            gravity = Gravity.CENTER
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        orbControl.add(orbLabel, 10)
+        center.addView(orbControl, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+        body.add(center, 27, 288)
+
+        val status = row().apply { gravity = Gravity.CENTER }
+        val statusIcon = FrameLayout(this@AlinkActivity)
+        status.addView(statusIcon, LinearLayout.LayoutParams(dp(19), dp(19)).apply { marginEnd = dp(10) })
+        val statusLabel = text("", 17, strong = true).apply {
             gravity = Gravity.CENTER
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
-        card.add(title)
-        val detail = text("", 14, AlinkPalette.muted).apply { gravity = Gravity.CENTER }
-        card.add(detail, 10)
-        body.add(card, 19)
+        status.addView(statusLabel)
+        body.add(status, -8, 34)
 
-        val connect = button("", primary = true, click = ::toggleVpn)
-        body.add(connect, 14)
-        val route = button("") { showPage(Page.ROUTES) }
-        body.add(route, 8)
-        if (BuildConfig.IN_APP_UPDATER) {
-            body.add(button(getString(R.string.update_check)) { UpdateActivity.start(this@AlinkActivity) }, 8)
-            body.add(button(getString(R.string.alink_channel)) { editUpdateChannel() }, 8)
+        val cards = column()
+        body.add(cards, 29)
+        val metrics = row().apply {
+            background = box(AlinkPalette.panel, 16, AlinkPalette.edge)
+            minimumHeight = dp(106)
+            setPadding(dp(17), dp(13), dp(17), dp(13))
         }
-        tunnel = TunnelUi(orbit, title, detail, connect, route)
+        fun metric(glyph: AlinkIcon, title: Int, value: TextView) {
+            val item = row()
+            item.addView(icon(glyph, AlinkPalette.cyan), LinearLayout.LayoutParams(dp(24), dp(24)).apply {
+                marginEnd = dp(10)
+            })
+            item.addView(column().apply {
+                add(text(getString(title), 11, AlinkPalette.muted))
+                add(value, 6)
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            metrics.addView(item, LinearLayout.LayoutParams(0, -2, 1f))
+        }
+        val ping = text("—", 17, strong = true)
+        val speed = text("—", 17, strong = true)
+        metric(AlinkIcon.ACTIVITY, R.string.alink_ref_latency, ping)
+        metrics.addView(View(this@AlinkActivity).apply { setBackgroundColor(AlinkPalette.edge) },
+            LinearLayout.LayoutParams(dp(1), dp(70)).apply { marginStart = dp(8); marginEnd = dp(13) })
+        metric(AlinkIcon.SIGNAL, R.string.alink_ref_speed, speed)
+        body.add(metrics, 10)
+        val hint = text("", 11, AlinkPalette.muted).apply { gravity = Gravity.CENTER }
+        body.add(hint, 35)
+        tunnel = TunnelUi(orbit, orbControl, orbLabel, glyph, statusLabel, statusIcon, cards, metrics, ping, speed, hint)
         updateTunnel()
     }
 
-    private fun updateTunnel() {
-        val view = tunnel ?: return
-        val selected = profiles.firstOrNull { it.id == selectedId }
-        val testing = automatic && (state.started || waiting) &&
-            (selector.phase == AutoSelectorStatus.PHASE_MEASURING ||
-                state.connected && selector.selectedId <= 0)
+    private fun updateTunnel(): Unit = with(ui) {
+        val view = tunnel ?: return@with
+        val running = state.connected && healthy
         val exhausted = state.connected && selector.active && selector.exhaustedSinceMs > 0
-        val (label, signal) = when {
-            exhausted -> R.string.alink_tunnel_recovering to AlinkOrbit.Signal.WAITING
-            state == State.Stopping -> R.string.alink_tunnel_stopping to AlinkOrbit.Signal.WAITING
-            testing -> R.string.alink_tunnel_testing to AlinkOrbit.Signal.WAITING
-            state.connected -> R.string.alink_tunnel_on to AlinkOrbit.Signal.ACTIVE
-            waiting || state.started -> R.string.alink_tunnel_starting to AlinkOrbit.Signal.WAITING
-            else -> R.string.alink_tunnel_off to AlinkOrbit.Signal.OFF
+        val signal = when {
+            state == State.Stopping -> AlinkOrbit.Signal.WAITING
+            exhausted -> if (preferences.recover) AlinkOrbit.Signal.RECOVERING else AlinkOrbit.Signal.ERROR
+            running -> AlinkOrbit.Signal.ACTIVE
+            state.connected && hasCheckedHealth -> if (automatic && preferences.recover) AlinkOrbit.Signal.RECOVERING else AlinkOrbit.Signal.ERROR
+            state.started || waiting -> AlinkOrbit.Signal.WAITING
+            message == R.string.alink_tunnel_error -> AlinkOrbit.Signal.ERROR
+            else -> AlinkOrbit.Signal.OFF
         }
-        view.orbit.signal = signal
-        view.orbit.moving = signal == AlinkOrbit.Signal.ACTIVE && healthy &&
-            lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
-        view.state.setText(label)
-        view.state.setTextColor(if (signal == AlinkOrbit.Signal.ACTIVE) AlinkPalette.mint else AlinkPalette.ink)
-        view.detail.text = when {
-            state.connected && selector.active && selector.selectedName.isNotBlank() -> selector.selectedName
-            state.connected && !selector.active && !runningName.isNullOrBlank() -> runningName
-            !loading && profiles.isEmpty() -> getString(R.string.alink_routes_empty)
-            else -> getString(R.string.alink_tunnel_hint)
+        val color = when (signal) {
+            AlinkOrbit.Signal.ACTIVE -> AlinkPalette.mint
+            AlinkOrbit.Signal.RECOVERING -> AlinkPalette.amber
+            AlinkOrbit.Signal.ERROR -> AlinkPalette.error
+            AlinkOrbit.Signal.OFF -> AlinkPalette.muted
+            AlinkOrbit.Signal.WAITING -> AlinkPalette.cyan
         }
-        val hasProfiles = profiles.isNotEmpty()
-        view.connect.setText(when {
+        if (view.lastSignal != signal) {
+            view.lastSignal = signal
+            view.orbit.signal = signal
+            view.glyph.removeAllViews()
+            view.glyph.addView(icon(
+                if (signal == AlinkOrbit.Signal.WAITING || signal == AlinkOrbit.Signal.RECOVERING) AlinkIcon.REFRESH else AlinkIcon.POWER,
+                if (signal == AlinkOrbit.Signal.OFF) AlinkPalette.cyan else color,
+            ), FrameLayout.LayoutParams(-1, -1))
+            view.statusIcon.removeAllViews()
+            view.statusIcon.addView(icon(when (signal) {
+                AlinkOrbit.Signal.ACTIVE -> AlinkIcon.SHIELD
+                AlinkOrbit.Signal.WAITING, AlinkOrbit.Signal.RECOVERING -> AlinkIcon.REFRESH
+                AlinkOrbit.Signal.ERROR -> AlinkIcon.SHIELD_ALERT
+                AlinkOrbit.Signal.OFF -> AlinkIcon.INFO
+            }, color), FrameLayout.LayoutParams(-1, -1))
+        }
+        view.orbit.moving = signal == AlinkOrbit.Signal.ACTIVE && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+        view.status.setText(when (signal) {
+            AlinkOrbit.Signal.ACTIVE -> R.string.alink_ref_status_on
+            AlinkOrbit.Signal.RECOVERING -> R.string.alink_ref_status_recovery
+            AlinkOrbit.Signal.ERROR -> R.string.alink_ref_status_failed
+            AlinkOrbit.Signal.WAITING -> when {
+                state == State.Stopping -> R.string.alink_tunnel_stopping
+                state.connected -> R.string.alink_ref_status_checking
+                else -> R.string.alink_ref_status_connecting
+            }
+            AlinkOrbit.Signal.OFF -> R.string.alink_ref_status_off
+        })
+        view.status.setTextColor(if (signal == AlinkOrbit.Signal.OFF || signal == AlinkOrbit.Signal.WAITING) AlinkPalette.ink else color)
+        view.orbLabel.setText(when (signal) {
+            AlinkOrbit.Signal.ACTIVE -> R.string.alink_ref_orb_on
+            AlinkOrbit.Signal.OFF -> R.string.alink_ref_orb_off
+            AlinkOrbit.Signal.ERROR -> R.string.alink_ref_orb_retry
+            else -> R.string.alink_ref_orb_wait
+        })
+        view.control.isEnabled = state != State.Stopping && (!loading || state.canStop)
+        view.control.contentDescription = getString(when {
+            signal == AlinkOrbit.Signal.WAITING && state != State.Stopping -> R.string.alink_ref_orb_cancel
+            signal == AlinkOrbit.Signal.ERROR -> R.string.alink_ref_orb_retry
             state.canStop -> R.string.alink_disconnect
-            !loading && !hasProfiles -> R.string.alink_action_add
             else -> R.string.alink_connect
         })
-        view.connect.isEnabled = !waiting && state != State.Stopping && (!loading || state.canStop)
-        view.connect.alpha = if (view.connect.isEnabled) 1f else .55f
-        view.route.text = getString(R.string.alink_mode_value,
-            if (automatic) getString(R.string.alink_auto_route) else selected?.displayName().orEmpty().ifBlank {
-                getString(R.string.alink_choose_server)
-            })
+        view.hint.setText(if (state.canStop && signal != AlinkOrbit.Signal.ERROR) R.string.alink_ref_orb_hint_on else R.string.alink_ref_orb_hint_off)
+        val selected = profiles.firstOrNull { it.id == if (automatic) selector.selectedId else selectedId }
+        val targetName = selected?.displayName() ?: selector.selectedName.ifBlank { runningName.orEmpty() }
+        val protocolName = if (automatic) {
+            profiles.firstOrNull { it.type == preferences.protocol }?.displayType().orEmpty()
+        } else selected?.displayType().orEmpty()
+        val cards = HomeCards(running, targetName, selected?.displayType().orEmpty(), automatic, protocolName, preferences.traffic)
+        if (cards != view.currentCards) {
+            view.currentCards = cards
+            view.cards.removeAllViews()
+            val serverTitle = when {
+                running && targetName.isNotBlank() -> targetName
+                !automatic && selected != null -> selected.displayName()
+                else -> getString(R.string.alink_ref_servers_auto)
+            }
+            val serverDetail = when {
+                running && selected != null -> listOf(selected.displayType(), getString(
+                    if (automatic) R.string.alink_auto_route else R.string.alink_ref_protocol_manual,
+                )).joinToString(" · ")
+                !automatic && selected != null -> selected.displayType()
+                else -> getString(R.string.alink_ref_servers_hint)
+            }
+            view.cards.add(card(serverTitle, serverDetail, AlinkIcon.SERVER, accent = AlinkPalette.cyan) { showPage(Page.ROUTES) })
+            if (!running) {
+                view.cards.add(card(
+                    protocolName.ifBlank { getString(R.string.alink_ref_protocol_auto) },
+                    getString(R.string.alink_ref_protocol_hint), AlinkIcon.BOLT, accent = AlinkPalette.cyan,
+                ) { protocolBack = Page.TUNNEL; showPage(Page.PROTOCOLS) }, 9)
+            }
+            view.cards.add(card(
+                getString(R.string.alink_ref_smart), trafficDescription(), AlinkIcon.ROUTE,
+                toggle = preferences.traffic == AlinkTrafficMode.AUTO, accent = AlinkPalette.cyan,
+            ) { routingBack = Page.TUNNEL; showPage(Page.ROUTING) }, 9)
+        }
+        view.metrics.visibility = if (running) View.VISIBLE else View.GONE
+        view.ping.text = if (healthLatency > 0) getString(R.string.alink_probe_ms, healthLatency) else "—"
+        view.speed.text = if (speedBps >= 0) getString(R.string.alink_ref_speed_value, speedBps * 8.0 / 1_000_000) else "—"
     }
 
-    private fun drawRoutes() = with(ui) {
-        body.add(label("ALINK / VPN"))
-        body.add(text(getString(R.string.alink_tab_routes), 34, strong = true), 8)
-        body.add(button(getString(R.string.alink_action_add), primary = true) { showPage(Page.IMPORT) }, 14)
-        body.add(button(getString(R.string.alink_traffic_mode)) { showTrafficOptions() }, 8)
-        val locked = state != State.Stopped || waiting || changing || loading
-        if (locked) body.add(text(getString(R.string.alink_routes_locked), 14, AlinkPalette.muted), 10)
-        body.add(routeRow(
-            getString(R.string.alink_auto_route), getString(R.string.alink_auto_description), automatic, !locked,
-        ) { setRoute(null) }, 13)
+    private fun drawWelcome(): Unit = with(ui) {
+        body.add(centered(AlinkIcon.BRAND, AlinkPalette.cyan, 106), 105)
+        body.add(centeredText(R.string.app_name, 29), 7)
+        body.add(centeredText(R.string.alink_ref_welcome_subtitle, 13, AlinkPalette.muted), 5)
+        body.add(centeredText(R.string.alink_ref_welcome, 22), 44)
+        body.add(centeredText(R.string.alink_ref_welcome_hint, 13, AlinkPalette.muted), 11)
+        body.add(card(getString(R.string.alink_ref_servers_auto), getString(R.string.alink_ref_servers_hint), AlinkIcon.BOLT), 30)
+        body.add(card(getString(R.string.alink_ref_welcome_settings), getString(R.string.alink_ref_routing), AlinkIcon.SHIELD), 8)
+        body.add(card(getString(R.string.alink_ref_smart), getString(R.string.alink_ref_smart_info), AlinkIcon.ROUTE), 8)
+        body.add(button(getString(R.string.alink_ref_begin), primary = true) { showPage(Page.PERMISSIONS) }, 47)
+    }
 
-        if (!loading && profiles.isEmpty()) {
-            body.add(text(getString(R.string.alink_routes_empty), 15, AlinkPalette.muted), 16)
-        }
-        if (profiles.isNotEmpty()) {
-            body.add(label(getString(R.string.alink_route_count, profiles.size)), 21)
-            body.add(button(getString(if (probe.running) R.string.alink_probe_stop else R.string.alink_probe_start)) {
-                if (probe.running) TestSessionClient.stop()
-                else TestSessionClient.start(TestSpec(TestSpec.KIND_URL, profiles.map { it.id }.toLongArray(),
-                    url = AlinkProfiles.PROBE_URL, timeoutMs = 6500, concurrency = 3))
-            }, 8)
-            val rows = probe.rows
-            profiles.sortedWith(compareBy<ProxyEntity> { probeStatus(rows[it.id]).ordinal }
-                .thenBy { rows[it.id]?.latency?.takeIf { ms -> ms > 0 } ?: Int.MAX_VALUE }
-                .thenBy { it.id }).forEach { profile ->
-                val active = !automatic && selectedId == profile.id
-                val row = routeRow(profile.displayName(), probeDetail(profile), active, !locked) { setRoute(profile.id) }
-                if (!locked && sources.none { it.id == profile.groupId }) {
-                    row.addView(button(getString(R.string.alink_action_remove)) { removeProfile(profile) },
-                        LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(8) })
-                }
-                body.add(row, 8)
+    private fun drawPermissions(): Unit = with(ui) {
+        val granted = VpnService.prepare(this@AlinkActivity) == null
+        body.add(centered(AlinkIcon.SHIELD, AlinkPalette.cyan, 111), 27)
+        body.add(centeredText(R.string.alink_ref_required_permissions, 23), 25)
+        body.add(centeredText(R.string.alink_ref_permission_details, 12, AlinkPalette.muted), 10)
+        body.add(card(
+            getString(R.string.alink_ref_permission_vpn), getString(R.string.alink_ref_permission_vpn_hint), AlinkIcon.SHIELD,
+            toggle = granted,
+        ) {
+            VpnService.prepare(this@AlinkActivity)?.let { onboardVpn.launch(it) }
+                ?: openSystem(Settings.ACTION_VPN_SETTINGS)
+        }, 35)
+        body.add(notificationsCard(), 8)
+        body.add(card(
+            getString(R.string.alink_ref_permission_notice), getString(R.string.alink_ref_permission_details),
+            AlinkIcon.INFO, highlighted = true,
+        ), 20)
+        body.add(button(getString(R.string.alink_ref_continue), primary = true) {
+            savePreference { DataStore.alinkIntroDone = true }
+            showPage(Page.TUNNEL)
+        }, 65)
+    }
+
+    private fun centered(glyph: AlinkIcon, color: Int, size: Int) = with(ui) {
+        FrameLayout(this@AlinkActivity).apply {
+            minimumHeight = dp(size)
+            val badge = FrameLayout(this@AlinkActivity).apply {
+                background = box(AlinkPalette.raised, size / 2, AlinkPalette.edge)
+                val iconSize = dp(if (glyph == AlinkIcon.BRAND) size else size / 2)
+                addView(icon(glyph, color), FrameLayout.LayoutParams(iconSize, iconSize, Gravity.CENTER))
             }
-        }
-        if (sources.isNotEmpty()) {
-            body.add(label(getString(R.string.alink_sources)), 24)
-            sources.forEach { source ->
-                val busy = source.id in subscriptionStates
-                val card = column().apply {
-                    background = box(AlinkPalette.panel, 18, AlinkPalette.edge)
-                    setPadding(dp(13), dp(13), dp(13), dp(13))
-                }
-                card.add(text(source.displayName(), 16, strong = true))
-                val actions = row()
-                actions.addView(button(getString(if (busy) R.string.alink_source_updating else R.string.alink_action_refresh)) {
-                    SubscriptionClient.refreshGroup(source.id, showDiff = false)
-                }.apply { isEnabled = !busy }, LinearLayout.LayoutParams(0, -2, 1f))
-                if (!busy && !locked) actions.addView(button(getString(R.string.alink_action_remove)) { removeSource(source) },
-                    LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(6) })
-                card.add(actions, 8)
-                body.add(card, 8)
-            }
+            if (glyph == AlinkIcon.BRAND) badge.background = null
+            addView(badge, FrameLayout.LayoutParams(dp(size), dp(size), Gravity.CENTER))
         }
     }
 
-    private fun routeRow(title: String, detail: String, active: Boolean, enabled: Boolean, click: () -> Unit) = with(ui) {
-        row().apply {
-            minimumHeight = dp(65)
-            background = box(AlinkPalette.panel, 18, if (active) AlinkPalette.mint else AlinkPalette.edge)
-            setPadding(dp(6), dp(6), dp(6), dp(6))
-            val choice = column().apply {
-                setPadding(dp(8), dp(8), dp(8), dp(8))
-                if (enabled) {
-                    background = actionBackground(AlinkPalette.panel, 12)
+    private fun centeredText(string: Int, size: Int, color: Int = AlinkPalette.ink) =
+        ui.text(getString(string), size, color, strong = size >= 17).apply { gravity = Gravity.CENTER }
+
+    private fun drawRoutes(): Unit = with(ui) {
+        val locked = selectionLocked()
+        val filters = row()
+        ServerFilter.entries.zip(listOf(R.string.alink_auto_route, R.string.alink_ref_favorites, R.string.alink_ref_servers_all))
+            .forEachIndexed { index, (filter, title) ->
+                val active = serverFilter == filter
+                val item = text(getString(title), 12, if (active) AlinkPalette.darkInk else AlinkPalette.ink, active).apply {
+                    gravity = Gravity.CENTER
+                    minimumHeight = dp(48)
+                    setPadding(dp(4), dp(4), dp(4), dp(4))
+                    background = actionBackground(if (active) AlinkPalette.cyan else AlinkPalette.panel, 12, AlinkPalette.edge)
+                    isSelected = active
                     isFocusable = true
-                    setOnClickListener { click() }
+                    setOnClickListener {
+                        serverFilter = filter
+                        if (filter == ServerFilter.AUTO && !automatic && !locked) setRoute(null)
+                        else drawPage()
+                    }
                 }
-                isSelected = active
-                add(text(title, 16, if (active) AlinkPalette.mint else AlinkPalette.ink, true).apply {
-                    maxLines = 2
-                    ellipsize = TextUtils.TruncateAt.END
-                })
-                add(text(detail, 13, AlinkPalette.muted), 5)
+                filters.addView(item, LinearLayout.LayoutParams(0, -2, 1f).apply { if (index > 0) marginStart = dp(8) })
             }
-            addView(choice, LinearLayout.LayoutParams(0, -2, 1f))
+        body.add(filters, 10)
+        if (serverFilter == ServerFilter.AUTO) {
+            body.add(label(getString(R.string.alink_ref_recommended)), 13)
+            body.add(card(
+                getString(R.string.alink_auto_route), getString(R.string.alink_auto_description), AlinkIcon.BOLT,
+                selected = automatic, enabled = !locked,
+            ) { setRoute(null) }, 8)
         }
+        if (locked && state != State.Idle) body.add(text(getString(R.string.alink_routes_locked), 12, AlinkPalette.muted), 11)
+        body.add(label(getString(R.string.alink_ref_servers_title)), 17)
+        val rows = probe.rows
+        val sorted = profiles.asSequence()
+            .filter { serverFilter != ServerFilter.FAVORITES || it.id.toString() in preferences.favorites }
+            .filter { serverQuery.isBlank() || it.displayName().contains(serverQuery, true) || it.displayType().contains(serverQuery, true) }
+            .sortedWith(compareBy<ProxyEntity> { probeStatus(rows[it.id]).ordinal }
+                .thenBy { rows[it.id]?.latency?.takeIf { ms -> ms > 0 } ?: Int.MAX_VALUE }
+                .thenBy { it.id })
+            .toList()
+        for (profile in sorted) {
+            val selected = if (automatic) selector.selectedId == profile.id else selectedId == profile.id
+            val favorite = profile.id.toString() in preferences.favorites
+            val item = card(
+                profile.displayName(), probeDetail(profile), if (favorite) AlinkIcon.STAR else AlinkIcon.SERVER,
+                selected = if (selected) true else null, accent = if (favorite) AlinkPalette.cyan else AlinkPalette.muted,
+                click = { showServer(profile) },
+            )
+            item.setOnLongClickListener { toggleFavorite(profile); true }
+            body.add(item, 8)
+        }
+        if (sorted.isEmpty() && !loading) {
+            val help = when {
+                serverQuery.isNotBlank() -> R.string.alink_ref_search_empty
+                serverFilter == ServerFilter.FAVORITES -> R.string.alink_ref_favorites_empty
+                else -> R.string.alink_routes_empty
+            }
+            body.add(text(getString(help), 13, AlinkPalette.muted), 10)
+        }
+        if (profiles.isNotEmpty()) body.add(probeButton(), 13)
+        body.add(card(
+            getString(R.string.alink_ref_protocols), getString(R.string.alink_ref_protocol_hint), AlinkIcon.BOLT,
+        ) { protocolBack = Page.ROUTES; showPage(Page.PROTOCOLS) }, 10)
+    }
+
+    private fun showServer(profile: ProxyEntity) {
+        val favorite = profile.id.toString() in preferences.favorites
+        val canChoose = !selectionLocked()
+        val actions = buildList {
+            if (canChoose) add(getString(R.string.alink_choose_server) to { chooseServer(profile) })
+            add(getString(if (favorite) R.string.alink_ref_unfavorite else R.string.alink_ref_favorite) to { toggleFavorite(profile) })
+        }
+        MaterialAlertDialogBuilder(this).setTitle(profile.displayName())
+            .setItems(actions.map { it.first }.toTypedArray()) { _, index -> actions[index].second() }.show()
+    }
+
+    private fun chooseServer(profile: ProxyEntity) {
+        if (selectionLocked()) return
+        if (!automatic) {
+            setRoute(profile.id)
+            return
+        }
+        MaterialAlertDialogBuilder(this).setTitle(profile.displayName())
+            .setMessage(R.string.alink_ref_provider_warning)
+            .setPositiveButton(R.string.alink_choose_server) { _, _ -> setRoute(profile.id) }
+            .setNegativeButton(android.R.string.cancel, null).show()
+    }
+
+    private fun toggleFavorite(profile: ProxyEntity) = savePreference {
+        val id = profile.id.toString()
+        val ids = DataStore.alinkFavoriteIds.toMutableSet()
+        if (!ids.remove(id)) ids.add(id)
+        DataStore.alinkFavoriteIds = ids.toList()
+    }
+
+    private fun selectionLocked() = state != State.Stopped || waiting || changing || loading
+
+    private fun probeButton() = ui.button(getString(if (probe.running) R.string.alink_probe_stop else R.string.alink_probe_start)) {
+        if (probe.running) TestSessionClient.stop()
+        else TestSessionClient.start(TestSpec(
+            TestSpec.KIND_URL, profiles.map { it.id }.toLongArray(),
+            url = AlinkProfiles.PROBE_URL, timeoutMs = 6500, concurrency = 3,
+        ))
+    }
+
+    private fun drawProtocols(): Unit = with(ui) {
+        val locked = selectionLocked()
+        val results = column()
+        fun renderTypes() {
+            results.removeAllViews()
+            val types = profiles.groupBy { it.type }.values
+                .filter { protocolQuery.isBlank() || it.first().displayType().contains(protocolQuery, true) }
+                .sortedBy { it.first().displayType() }
+            for (type in types) {
+                val profile = type.first()
+                results.add(card(
+                    profile.displayType(), getString(R.string.alink_route_count, type.size), AlinkIcon.LAYERS,
+                    selected = automatic && preferences.protocol == profile.type, enabled = !locked,
+                ) { chooseProtocol(profile.type) }, 8)
+            }
+            if (types.isEmpty() && !loading) results.add(text(getString(
+                if (protocolQuery.isBlank()) R.string.alink_ref_protocol_empty else R.string.alink_ref_search_empty,
+            ), 13, AlinkPalette.muted), 12)
+        }
+        body.add(searchField(R.string.alink_ref_search_protocols, protocolQuery) { query ->
+            protocolQuery = query
+            renderTypes()
+        }, 10)
+        body.add(card(
+            getString(R.string.alink_ref_protocol_auto), getString(R.string.alink_ref_protocol_hint), AlinkIcon.BOLT,
+            selected = automatic && preferences.protocol.isBlank(), enabled = !locked && profiles.isNotEmpty(),
+        ) { chooseProtocol("") }, 13)
+        body.add(label(getString(R.string.alink_ref_protocol_manual)), 15)
+        renderTypes()
+        body.add(results)
+        if (locked && state != State.Idle) body.add(text(getString(R.string.alink_routes_locked), 12, AlinkPalette.muted), 11)
+    }
+
+    private fun chooseProtocol(type: String) {
+        if (selectionLocked()) return
+        savePreference {
+            DataStore.alinkProtocol = type
+            DataStore.alinkAutomatic = true
+            if (DataStore.rememberEnable) AlinkProfiles.prepareSelection()
+        }
+    }
+
+    private fun trafficDescription() = getString(when (preferences.traffic) {
+        AlinkTrafficMode.AUTO -> R.string.alink_ref_smart_info
+        AlinkTrafficMode.FULL -> R.string.alink_ref_full_info
+        AlinkTrafficMode.MANUAL -> R.string.alink_ref_apps_info
+        AlinkTrafficMode.DOMAIN -> R.string.alink_ref_domains_info
+    })
+
+    private fun drawRouting(): Unit = with(ui) {
+        val mode = preferences.traffic
+        val enabled = !settingsLoading && !changing && !waiting && state != State.Connecting && state != State.Stopping
+        body.add(card(getString(R.string.alink_ref_smart), trafficDescription(), AlinkIcon.ROUTE, highlighted = true), 13)
+        body.add(label(getString(R.string.alink_ref_routing_mode)), 16)
+        body.add(card(
+            getString(R.string.alink_ref_smart), getString(R.string.alink_ref_smart_info), AlinkIcon.ROUTE,
+            selected = mode == AlinkTrafficMode.AUTO, enabled = enabled,
+        ) { saveTraffic(AlinkTrafficMode.AUTO) }, 8)
+        body.add(card(
+            getString(R.string.alink_traffic_full), getString(R.string.alink_ref_full_info), AlinkIcon.SHIELD,
+            selected = mode == AlinkTrafficMode.FULL, enabled = enabled,
+        ) { saveTraffic(AlinkTrafficMode.FULL) }, 8)
+        body.add(card(
+            getString(R.string.alink_ref_apps), getString(R.string.alink_ref_apps_info), AlinkIcon.SMARTPHONE,
+            selected = mode == AlinkTrafficMode.MANUAL,
+        ) { appQuery = ""; showPage(Page.APP_RULES) }, 8)
+        body.add(card(
+            getString(R.string.alink_ref_domains), getString(R.string.alink_ref_domains_info), AlinkIcon.GLOBE,
+            selected = mode == AlinkTrafficMode.DOMAIN, enabled = enabled,
+        ) { saveTraffic(AlinkTrafficMode.DOMAIN) }, 8)
+        body.add(label(getString(R.string.alink_ref_allowlist)), 16)
+        val list = preferences.allowlist
+        val summary = if (list == AlinkAllowlist.EMPTY) getString(R.string.alink_ref_allowlist_empty)
+            else getString(R.string.alink_ref_allowlist_count, (list.apps + list.browsers).size, list.domains.size)
+        body.add(card(getString(R.string.alink_rules_import), summary, AlinkIcon.FILE, enabled = enabled) {
+            openRules.launch(arrayOf("application/json", "text/*", "application/octet-stream"))
+        }, 8)
+        body.add(text(getString(R.string.alink_ref_routing_inherit), 11, AlinkPalette.muted), 14)
+    }
+
+    private fun loadApps() {
+        if (appsLoading) return
+        appsLoading = true
+        lifecycleScope.launch {
+            try {
+                apps = withContext(Dispatchers.IO) {
+                    val installed = AlinkRouting.installedPackages()
+                    @Suppress("DEPRECATION")
+                    packageManager.getInstalledApplications(0).filter { it.packageName in installed }
+                        .map { it.packageName to it.loadLabel(packageManager).toString() }
+                        .sortedWith(compareBy({ it.second.lowercase() }, { it.first }))
+                }
+            } finally {
+                appsLoading = false
+                if (page == Page.APP_RULES) redrawInPlace()
+            }
+        }
+    }
+
+    private fun drawAppRules(): Unit = with(ui) {
+        val enabled = !settingsLoading && !changing && !waiting && state != State.Connecting && state != State.Stopping
+        val selected = preferences.manual
+        val results = column()
+        fun renderApps() {
+            results.removeAllViews()
+            val members = apps.filter { (id, name) -> appQuery.isBlank() || id.contains(appQuery, true) || name.contains(appQuery, true) }
+            for ((id, name) in members) {
+                val vpn = id in selected
+                val status = getString(if (vpn) R.string.alink_ref_via_vpn else R.string.alink_ref_direct)
+                val card = card(name, id, AlinkIcon.SMARTPHONE, enabled = enabled, accent = if (vpn) AlinkPalette.cyan else AlinkPalette.muted)
+                card.minimumHeight = dp(63)
+                card.addView(text(status, 10, if (vpn) AlinkPalette.cyan else AlinkPalette.muted, true).apply {
+                    gravity = Gravity.CENTER
+                    setPadding(dp(8), dp(5), dp(8), dp(5))
+                    background = box(AlinkPalette.raised, 9)
+                })
+                if (enabled) {
+                    card.isFocusable = true
+                    card.setOnClickListener {
+                        val updated = if (vpn) selected - id else selected + id
+                        saveTraffic(AlinkTrafficMode.MANUAL, updated.toList())
+                    }
+                }
+                results.add(card, 8)
+            }
+            if (members.isEmpty() && !appsLoading) results.add(text(getString(R.string.alink_ref_search_empty), 13, AlinkPalette.muted), 12)
+        }
+        body.add(searchField(R.string.alink_ref_search_apps, appQuery) { query ->
+            appQuery = query
+            renderApps()
+        }, 10)
+        body.add(card(
+            getString(R.string.alink_ref_apps_info), getString(R.string.alink_ref_routing_inherit), AlinkIcon.ROUTE,
+            highlighted = true,
+        ), 13)
+        renderApps()
+        body.add(results)
+    }
+
+    private fun drawProfiles(): Unit = with(ui) {
+        body.add(label(getString(R.string.alink_ref_connections)), 13)
+        if (profiles.isEmpty() && sources.isEmpty() && !loading) {
+            body.add(text(getString(R.string.alink_routes_empty), 13, AlinkPalette.muted), 8)
+        }
+        for (profile in profiles) {
+            body.add(card(
+                profile.displayName(), profile.displayType(), AlinkIcon.SHIELD,
+                selected = !automatic && selectedId == profile.id,
+            ) { showProfile(profile) }, 8)
+        }
+        for (source in sources) {
+            val busy = source.id in subscriptionStates
+            body.add(card(source.displayName(), getString(
+                if (busy) R.string.alink_source_updating else R.string.alink_sources,
+            ), AlinkIcon.REFRESH, enabled = !busy) { showSource(source) }, 8)
+        }
+        body.add(label(getString(R.string.alink_action_add)), 18)
+        body.add(card(getString(R.string.alink_ref_import_text), getString(R.string.alink_add_help), AlinkIcon.LINK) {
+            showPage(Page.IMPORT)
+        }, 8)
+        body.add(card(getString(R.string.alink_ref_import_qr), getString(R.string.alink_ref_import_qr_hint), AlinkIcon.QR) {
+            scan.launch(Intent(this@AlinkActivity, ScannerActivity::class.java).putExtra(ScannerActivity.EXTRA_RETURN_SCAN, true))
+        }, 8)
+        body.add(card(getString(R.string.alink_ref_import_file), getString(R.string.alink_ref_import_file_hint), AlinkIcon.FILE) {
+            showPage(Page.IMPORT)
+            openProfileFile()
+        }, 8)
+        body.add(card(getString(R.string.alink_ref_import_paste), getString(R.string.alink_ref_import_paste_hint), AlinkIcon.COPY) {
+            val clipboard = getSystemService(android.content.ClipboardManager::class.java)
+            val preset = clipboard?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this@AlinkActivity)
+            if (preset.isNullOrBlank()) showMessage(R.string.alink_import_failed)
+            else openImport(preset.toString())
+        }, 8)
+        body.add(card(
+            getString(R.string.alink_ref_import_local), getString(R.string.alink_ref_import_local_hint),
+            AlinkIcon.LOCK, highlighted = true,
+        ), 20)
+    }
+
+    private fun showProfile(profile: ProxyEntity) {
+        if (sources.any { it.id == profile.groupId } || selectionLocked()) {
+            showServer(profile)
+            return
+        }
+        MaterialAlertDialogBuilder(this).setTitle(profile.displayName()).setItems(
+            arrayOf(getString(R.string.alink_choose_server), getString(R.string.alink_action_remove)),
+        ) { _, index ->
+            if (index == 0) chooseServer(profile) else removeProfile(profile)
+        }.show()
+    }
+
+    private fun showSource(source: ProxyGroup) {
+        val locked = selectionLocked()
+        val actions = listOf(R.string.alink_action_refresh, R.string.alink_action_remove)
+            .filter { !locked || it != R.string.alink_action_remove }
+        MaterialAlertDialogBuilder(this).setTitle(source.displayName())
+            .setItems(actions.map { getString(it) }.toTypedArray()) { _, which ->
+                if (actions[which] == R.string.alink_action_remove) removeSource(source)
+                else SubscriptionClient.refreshGroup(source.id, showDiff = false)
+            }.show()
+    }
+
+    private fun drawSettings(): Unit = with(ui) {
+        val ready = !settingsLoading && !changing
+        body.add(label(getString(R.string.alink_ref_main_settings)), 10)
+        body.add(card(getString(R.string.alink_ref_boot), getString(R.string.alink_ref_boot_hint), AlinkIcon.BOLT,
+            toggle = preferences.boot, enabled = ready) {
+            savePreference {
+                val enabled = !DataStore.rememberEnable
+                DataStore.rememberEnable = enabled
+                BootReceiver.enabled = enabled
+                if (enabled && DataStore.alinkAutomatic) AlinkProfiles.prepareSelection()
+            }
+        }, 10)
+        body.add(card(getString(R.string.alink_ref_recovery), getString(R.string.alink_ref_recovery_hint), AlinkIcon.REFRESH,
+            toggle = preferences.recover, enabled = ready) {
+            savePreference(reload = true) {
+                DataStore.alinkRecover = !DataStore.alinkRecover
+                if (DataStore.alinkAutomatic) AlinkProfiles.prepareSelection()
+            }
+        }, 8)
+        body.add(card(getString(R.string.alink_ref_routing), trafficDescription(), AlinkIcon.ROUTE) {
+            routingBack = Page.SETTINGS
+            showPage(Page.ROUTING)
+        }, 8)
+        body.add(label(getString(R.string.alink_ref_personal)), 25)
+        body.add(card(getString(R.string.alink_ref_appearance), getString(R.string.alink_ref_dark), AlinkIcon.SUN) {
+            MaterialAlertDialogBuilder(this@AlinkActivity).setTitle(R.string.alink_ref_appearance)
+                .setMessage(R.string.alink_ref_dark).setPositiveButton(android.R.string.ok, null).show()
+        }, 10)
+        body.add(notificationsCard(), 8)
+        body.add(label(getString(R.string.alink_ref_tools)), 25)
+        body.add(card(getString(R.string.alink_ref_diagnostics), getString(R.string.alink_ref_diagnostics_hint), AlinkIcon.ACTIVITY) {
+            showPage(Page.DIAGNOSTICS)
+        }, 10)
+        body.add(card(getString(R.string.alink_ref_expert), getString(R.string.alink_ref_expert_hint), AlinkIcon.TERMINAL) {
+            showPage(Page.EXPERT)
+        }, 8)
+        if (!BuildConfig.IN_APP_UPDATER) return@with
+        body.add(label(getString(R.string.alink_ref_updates)), 25)
+        body.add(card(getString(R.string.alink_ref_update_auto), getString(R.string.alink_ref_update_auto_hint), AlinkIcon.REFRESH,
+            toggle = preferences.autoUpdate, enabled = ready) {
+            savePreference {
+                DataStore.updateCheckAuto = !DataStore.updateCheckAuto
+                UpdateScheduler.schedule(enabled = DataStore.updateCheckAuto, restart = true)
+            }
+        }, 10)
+        body.add(card(getString(R.string.alink_ref_update_prefetch), getString(R.string.alink_ref_update_prefetch_hint), AlinkIcon.UPLOAD,
+            toggle = preferences.prefetchUpdate, enabled = ready && preferences.autoUpdate) {
+            savePreference {
+                DataStore.alinkUpdatePrefetch = !DataStore.alinkUpdatePrefetch
+                UpdateScheduler.schedule(restart = true)
+            }
+        }, 8)
+        body.add(card(
+            getString(R.string.alink_channel), getString(
+                if (preferences.configuredUpdate) R.string.alink_ref_update_channel_ready else R.string.alink_ref_update_channel_empty,
+            ), AlinkIcon.LOCK, enabled = ready,
+        ) { editUpdateChannel() }, 8)
+        body.add(card(
+            getString(R.string.update_check), getString(R.string.alink_ref_update_check_version, BuildConfig.VERSION_NAME), AlinkIcon.SEARCH,
+            enabled = ready,
+        ) { UpdateActivity.start(this@AlinkActivity) }, 8)
+    }
+
+    private fun notificationsCard(): LinearLayout = ui.card(
+        getString(R.string.alink_ref_notifications), getString(R.string.alink_ref_notices_hint), AlinkIcon.BELL,
+        toggle = NotificationManagerCompat.from(this).areNotificationsEnabled(),
+    ) {
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED &&
+            !notificationRequested) {
+            notificationRequested = true
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else openSystem(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+    }
+
+    private fun openSystem(action: String) {
+        runCatching {
+            startActivity(Intent(action).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
+        }.onFailure { showMessage(R.string.alink_ref_diagnostics_unavailable) }
+    }
+
+    private fun drawDiagnostics(): Unit = with(ui) {
+        val result = diagnosticsLatency
+        val color = when {
+            result == null -> AlinkPalette.cyan
+            result > 0 && state.connected -> AlinkPalette.mint
+            else -> AlinkPalette.amber
+        }
+        body.add(centered(if (result != null && result > 0) AlinkIcon.CHECK else AlinkIcon.ACTIVITY, color, 101), 35)
+        body.add(centeredText(when {
+            result == null -> R.string.alink_ref_diagnostics_pending
+            result > 0 && state.connected -> R.string.alink_ref_status_on
+            else -> R.string.alink_ref_diagnostics_unavailable
+        }, 20), 11)
+        body.add(label(getString(R.string.alink_ref_diagnostics_checks)), 27)
+        for ((name, detail) in diagnosticRows()) body.add(card(name, detail, AlinkIcon.INFO).apply {
+            minimumHeight = dp(60)
+        }, 8)
+        val actions = row()
+        actions.addView(button(getString(R.string.alink_ref_diagnostics_run), primary = true, click = ::checkConnection)
+            .apply { isEnabled = !diagnosticsRunning }, LinearLayout.LayoutParams(0, -2, 1f))
+        actions.addView(button(getString(R.string.alink_ref_diagnostics_copy), click = ::copyDiagnostics),
+            LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(8) })
+        body.add(actions, 19)
+    }
+
+    private fun diagnosticRows(): List<Pair<String, String>> {
+        fun result(id: Int) = getString(id)
+        val latency = diagnosticsLatency
+        return listOf(
+            result(R.string.alink_ref_diagnostics_transport) to result(
+                if (state.connected) R.string.alink_ref_permission_vpn else R.string.alink_ref_status_off,
+            ),
+            result(R.string.alink_ref_diagnostics_internet) to when {
+                diagnosticsRunning -> result(R.string.alink_probe_wait)
+                latency == null -> result(R.string.alink_ref_diagnostics_pending)
+                latency > 0 -> getString(R.string.alink_probe_ms, latency)
+                else -> result(R.string.alink_ref_diagnostics_unavailable)
+            },
+            result(R.string.alink_ref_diagnostics_dns) to result(R.string.alink_ref_diagnostics_dns_hint),
+            result(R.string.alink_ref_routing) to trafficDescription(),
+            result(R.string.alink_ref_diagnostics_redundancy) to
+                getString(R.string.alink_ref_diagnostics_redundancy_count, selector.membersQualified),
+        )
+    }
+
+    private fun checkConnection() {
+        if (diagnosticsRunning) return
+        val service = connection.service
+        if (!state.connected || service == null) {
+            diagnosticsLatency = -1
+            redrawInPlace()
+            return
+        }
+        diagnosticsRunning = true
+        redrawInPlace()
+        val generation = healthGeneration
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) { runCatching { service.urlTest() }.getOrDefault(-1) }
+            diagnosticsRunning = false
+            diagnosticsLatency = if (generation == healthGeneration && state.connected) result else -1
+            if (page == Page.DIAGNOSTICS) redrawInPlace()
+        }
+    }
+
+    private fun copyDiagnostics() {
+        if (SagerNet.trySetPrimaryClip(diagnosticRows().joinToString("\n") { (title, result) -> "$title — $result" })) {
+            showMessage(R.string.alink_ref_diagnostics_copied)
+        }
+    }
+
+    private fun drawExpert(): Unit = with(ui) {
+        val ready = !settingsLoading && !changing
+        body.add(card(getString(R.string.alink_ref_expert_hint), getString(R.string.alink_ref_expert_warning), AlinkIcon.SHIELD_ALERT,
+            highlighted = true, accent = AlinkPalette.amber), 12)
+        body.add(label(getString(R.string.alink_ref_expert_network)), 18)
+        body.add(card("TUN", getString(R.string.alink_ref_expert_tun), AlinkIcon.SHIELD, toggle = true), 9)
+        body.add(card(getString(R.string.alink_ref_expert_proxy), getString(R.string.alink_ref_expert_proxy_hint),
+            AlinkIcon.GLOBE, toggle = false, enabled = false), 8)
+        body.add(card("IPv6", getString(R.string.alink_ref_expert_ipv6), AlinkIcon.ROUTE, toggle = preferences.ipv6, enabled = ready) {
+            savePreference(reload = true) { DataStore.alinkIpv6 = !DataStore.alinkIpv6 }
+        }, 8)
+        body.add(label(getString(R.string.alink_ref_expert_more)), 19)
+        body.add(card("DNS", getString(R.string.alink_ref_expert_dns), AlinkIcon.GLOBE, enabled = ready) {
+            editValue(R.string.alink_ref_expert_dns_hint, preferences.dns, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI) { value ->
+                if (value.isNotBlank() && DnsServers.dnsAddressListProblem(value).isNotEmpty()) false
+                else { savePreference(reload = true) { DataStore.alinkRemoteDns = value }; true }
+            }
+        }, 9)
+        body.add(card("MTU", getString(R.string.alink_ref_expert_mtu, preferences.mtu), AlinkIcon.ACTIVITY, enabled = ready) {
+            editValue(R.string.alink_ref_expert_mtu_hint, preferences.mtu.toString(), InputType.TYPE_CLASS_NUMBER) { value ->
+                val mtu = value.toIntOrNull()?.takeIf { it in 1280..10000 }
+                if (mtu == null) false else { savePreference(reload = true) { DataStore.vpnMtu = mtu }; true }
+            }
+        }, 8)
+        body.add(card(getString(R.string.alink_ref_expert_log), getString(R.string.alink_ref_expert_log_hint), AlinkIcon.TERMINAL) {
+            showPage(Page.DIAGNOSTICS)
+        }, 8)
+    }
+
+    private fun searchField(hint: Int, value: String, search: (String) -> Unit) = with(ui) {
+        row().apply {
+            background = box(AlinkPalette.panel, 13, AlinkPalette.edge)
+            setPadding(dp(12), 0, dp(12), 0)
+            addView(icon(AlinkIcon.SEARCH), LinearLayout.LayoutParams(dp(18), dp(18)))
+            addView(EditText(this@AlinkActivity).apply {
+                background = null
+                setTextColor(AlinkPalette.ink)
+                setHintTextColor(AlinkPalette.muted)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                setSingleLine(true)
+                setHint(hint)
+                setText(value)
+                minimumHeight = dp(48)
+                doAfterTextChanged { search(it?.toString().orEmpty().trim()) }
+            }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(8) })
+        }
+    }
+
+    private fun editValue(title: Int, value: String, type: Int, save: (String) -> Boolean) {
+        val input = EditText(this).apply {
+            inputType = type
+            setSingleLine(true)
+            isSaveEnabled = false
+            importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+            setText(value)
+            setSelection(length())
+        }
+        val field = ui.column().apply {
+            setPadding(ui.dp(22), 0, ui.dp(22), 0)
+            addView(input)
+        }
+        val dialog = MaterialAlertDialogBuilder(this).setTitle(title).setView(field)
+            .setPositiveButton(android.R.string.ok, null)
+            .setNegativeButton(android.R.string.cancel, null).show()
+        dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            if (save(input.text.toString().trim())) dialog.dismiss()
+            else input.error = getString(R.string.alink_ref_expert_invalid)
+        }
+    }
+
+    private fun savePreference(reload: Boolean = false, save: suspend () -> Unit) {
+        if (changing) return
+        changing = true
+        lifecycleScope.launch {
+            try {
+                withContext(Dispatchers.IO) { save() }
+                if (reload && state.connected) SagerNet.reloadService()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                showMessage(R.string.alink_storage_error)
+            } finally {
+                changing = false
+                refreshLibrary()
+            }
+        }
+    }
+
+    private fun redrawInPlace() {
+        val offset = scroll.scrollY
+        drawPage()
+        scroll.post { scroll.scrollTo(0, offset) }
     }
 
     private fun probeDetail(profile: ProxyEntity): String {
@@ -486,42 +1317,6 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
             ProbeStatus.PENDING -> getString(if (probe.running) R.string.alink_probe_wait else R.string.alink_probe_missing)
         }
         return "${profile.displayType()} · $result"
-    }
-
-    private fun showTrafficOptions() {
-        val full = getString(R.string.alink_traffic_full)
-        val auto = getString(R.string.alink_traffic_auto)
-        val manual = getString(R.string.alink_traffic_manual)
-        val importing = getString(R.string.alink_rules_import)
-        MaterialAlertDialogBuilder(this).setTitle(R.string.alink_traffic_mode)
-            .setItems(arrayOf(full, auto, manual, importing)) { _, index ->
-                when (index) {
-                    0 -> saveTraffic(AlinkTrafficMode.FULL)
-                    1 -> saveTraffic(AlinkTrafficMode.AUTO)
-                    2 -> editManualApps()
-                    3 -> openRules.launch(arrayOf("application/json", "text/*", "application/octet-stream"))
-                }
-            }.setNegativeButton(android.R.string.cancel, null).show()
-    }
-
-    private fun editManualApps() = lifecycleScope.launch {
-        val (apps, defaults) = withContext(Dispatchers.IO) {
-            val installed = AlinkRouting.installedPackages()
-            val chosen = DataStore.alinkManualPackages.toSet()
-            val own = packageName
-            val choices = packageManager.getInstalledApplications(0)
-                .filter { it.packageName != own && it.packageName in installed }
-                .map { it.packageName to it.loadLabel(packageManager).toString() }
-                .sortedWith(compareBy({ it.second.lowercase() }, { it.first }))
-            choices to chosen
-        }
-        val checked = BooleanArray(apps.size) { apps[it].first in defaults }
-        val labels = apps.map { (id, name) -> "$name\n$id" }.toTypedArray()
-        MaterialAlertDialogBuilder(this@AlinkActivity).setTitle(R.string.alink_traffic_manual)
-            .setMultiChoiceItems(labels, checked) { _, index, enabled -> checked[index] = enabled }
-            .setPositiveButton(android.R.string.ok) { _, _ ->
-                saveTraffic(AlinkTrafficMode.MANUAL, apps.indices.filter { checked[it] }.map { apps[it].first })
-            }.setNegativeButton(android.R.string.cancel, null).show()
     }
 
     private fun importRules(json: String) {
@@ -577,6 +1372,8 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
             lifecycleScope.launch {
                 withContext(Dispatchers.IO) { DataStore.alinkUpdateUrl = url?.toString().orEmpty() }
                 dialog.dismiss()
+                refreshLibrary()
+                UpdateScheduler.schedule(restart = true)
             }
         }
     }
@@ -589,10 +1386,11 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
                 withContext(Dispatchers.IO) {
                     if (id != null) DataStore.selectedProxy = id
                     DataStore.alinkAutomatic = id == null
+                    if (id == null && DataStore.rememberEnable) AlinkProfiles.prepareSelection()
                 }
                 if (id != null) selectedId = id
                 automatic = id == null
-                if (page == Page.ROUTES) showPage(Page.TUNNEL) else updateTunnel()
+                if (id != null) showPage(Page.TUNNEL) else updateTunnel()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -604,10 +1402,8 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
         }
     }
 
-    private fun drawImport() = with(ui) {
-        body.add(button(getString(R.string.alink_tab_routes)) { showPage(Page.ROUTES) })
-        body.add(text(getString(R.string.alink_action_add), 32, strong = true), 20)
-        body.add(text(getString(R.string.alink_add_help), 15, AlinkPalette.muted), 10)
+    private fun drawImport(): Unit = with(ui) {
+        body.add(text(getString(R.string.alink_add_help), 13, AlinkPalette.muted), 12)
         val editor = EditText(this@AlinkActivity).apply {
             setTextColor(AlinkPalette.ink)
             setHintTextColor(AlinkPalette.muted)
@@ -630,7 +1426,7 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
             val payload = editor.text.toString()
             if (payload.isBlank()) editor.error = getString(R.string.alink_add_hint) else importPayload(payload)
         }, 10)
-        body.add(button(getString(R.string.alink_action_file)) { openFile.launch(arrayOf("text/*", "application/json", "application/octet-stream")) }, 8)
+        body.add(button(getString(R.string.alink_action_file), click = ::openProfileFile), 8)
     }
 
     private fun receiveLink(intent: Intent?) {
@@ -639,7 +1435,16 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
             Intent.ACTION_SEND -> intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
             else -> null
         } ?: return
-        if (payload.length !in 1..MAX_IMPORT_CHARS) return
+        openImport(payload)
+    }
+
+    private fun openProfileFile() = openFile.launch(arrayOf("text/*", "application/json", "application/octet-stream"))
+
+    private fun openImport(payload: String) {
+        if (payload.length !in 1..MAX_IMPORT_CHARS) {
+            showMessage(R.string.alink_import_failed)
+            return
+        }
         showPage(Page.IMPORT)
         input?.setText(payload)
     }
@@ -707,7 +1512,7 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
             } finally {
                 changing = false
             }
-            if (result != R.string.alink_import_failed && page == Page.IMPORT) showPage(Page.ROUTES)
+            if (result != R.string.alink_import_failed && page == Page.IMPORT) showPage(Page.PROFILES)
             showMessage(result)
             refreshLibrary()
         }
@@ -757,15 +1562,39 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
                         GroupRepo.all().filter { it.isSubscription && !it.archive },
                         DataStore.alinkAutomatic,
                         DataStore.selectedProxy,
+                        Preferences(
+                            introduced = DataStore.alinkIntroDone,
+                            boot = DataStore.rememberEnable,
+                            recover = DataStore.alinkRecover,
+                            protocol = DataStore.alinkProtocol,
+                            favorites = DataStore.alinkFavoriteIds.toSet(),
+                            traffic = AlinkRouting.trafficMode(),
+                            manual = DataStore.alinkManualPackages.toSet(),
+                            allowlist = runCatching { AlinkAllowlist.parse(DataStore.alinkAllowlist) }.getOrDefault(AlinkAllowlist.EMPTY),
+                            autoUpdate = DataStore.updateCheckAuto,
+                            prefetchUpdate = DataStore.alinkUpdatePrefetch,
+                            configuredUpdate = DataStore.alinkUpdateUrl.isNotBlank() || BuildConfig.ALINK_UPDATE_URL.isNotBlank(),
+                            ipv6 = DataStore.alinkIpv6,
+                            mtu = DataStore.vpnMtu,
+                            dns = DataStore.alinkRemoteDns,
+                        ),
                     )
                 }
                 profiles = library.profiles
                 sources = library.sources
                 automatic = library.automatic
                 selectedId = library.selectedId
+                val firstLoad = settingsLoading
+                preferences = library.preferences
                 loading = false
-                updateTunnel()
-                if (page == Page.ROUTES) drawPage()
+                settingsLoading = false
+                if (firstLoad && !preferences.introduced && profiles.isEmpty() && sources.isEmpty() && page == Page.TUNNEL) {
+                    showPage(Page.WELCOME)
+                } else when (page) {
+                    Page.TUNNEL -> updateTunnel()
+                    Page.WELCOME, Page.IMPORT -> Unit
+                    else -> redrawInPlace()
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -775,13 +1604,15 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
     }
 
     private fun toggleVpn() {
-        if (waiting || changing || state == State.Stopping) return
-        if (state.canStop) {
+        if (changing || state == State.Stopping || requestingConsent) return
+        if (waiting || state.canStop) {
+            pendingStart?.cancel()
+            finishWaiting()
             SagerNet.stopService()
             return
         }
         if (profiles.isEmpty()) {
-            showPage(Page.IMPORT)
+            showPage(Page.PROFILES)
             return
         }
         if (state != State.Stopped) return
@@ -789,7 +1620,7 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
         message = null
         updateMessage()
         updateTunnel()
-        lifecycleScope.launch {
+        pendingStart = lifecycleScope.launch {
             try {
                 if (!withContext(Dispatchers.IO) { AlinkRouting.trafficPlan().canStart }) {
                     finishWaiting()
@@ -845,6 +1676,10 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
         val changed = this.state != state
         if (changed) {
             healthy = false
+            hasCheckedHealth = false
+            healthLatency = 0
+            speedBps = -1
+            diagnosticsLatency = null
             healthGeneration++
         }
         this.state = state
@@ -856,7 +1691,7 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
             updateMessage()
         }
         updateTunnel()
-        if (changed && page == Page.ROUTES) drawPage()
+        if (changed && page in listOf(Page.ROUTES, Page.PROTOCOLS, Page.DIAGNOSTICS)) redrawInPlace()
     }
 
     override fun onServiceConnected(service: ISagerNetService) {
@@ -872,6 +1707,11 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
                 } else stateChanged(initial.first, initial.second, null)
             }
         }
+    }
+
+    override fun cbSpeedUpdate(stats: SpeedDisplayData) {
+        speedBps = stats.rxRateProxy
+        if (page == Page.TUNNEL) updateTunnel()
     }
 
     override fun onServiceDisconnected() = stateChanged(State.Idle, null, null)
@@ -893,6 +1733,7 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
     private fun showMessage(stringId: Int) {
         message = stringId
         updateMessage()
+        if (page == Page.TUNNEL) updateTunnel()
     }
 
     private fun updateMessage() {

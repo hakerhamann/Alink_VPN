@@ -8,6 +8,7 @@ ALink VPN распространяется на условиях GNU GPL вер�
 | Throne sing-box | GPLv3, `d1ea6bc3293e`, зафиксирован в `Throne/core/go.mod`. |
 | Throne Xray-core | MPL 2.0, `eea0cb078b79`, зафиксирован в `Throne/core/go.mod`. |
 | Throne wireguard-go и код AmneziaWG | MIT, `d7dafa30c13f`. Уведомления находятся в исходниках модуля. |
+| Noto Sans | SIL Open Font License 1.1. Текст приложен. |
 | SQLCipher for Android | Лицензия Zetetic с условиями BSD, 4.20.0. Текст приложен. |
 | AndroidX, Material, ZXing, Kotlin и другие JVM-зависимости | Версии закреплены в Gradle. Метаданные и лицензии входят в артефакты соответствующих проектов. |
 

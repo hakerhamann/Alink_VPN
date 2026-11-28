@@ -22,7 +22,7 @@ object AlinkRouting {
     fun trafficPlan(): AlinkTrafficPlan {
         val mode = trafficMode()
         if (mode == AlinkTrafficMode.FULL) return AlinkTrafficPlan(mode)
-        val rules = if (mode == AlinkTrafficMode.AUTO) AlinkAllowlist.parse(DataStore.alinkAllowlist)
+        val rules = if (mode == AlinkTrafficMode.AUTO || mode == AlinkTrafficMode.DOMAIN) AlinkAllowlist.parse(DataStore.alinkAllowlist)
             else AlinkAllowlist.EMPTY
         return AlinkTrafficPlan.create(mode, rules, DataStore.alinkManualPackages.toSet(), installedPackages())
     }
@@ -33,7 +33,7 @@ object AlinkRouting {
             ?.joinToString(",") { address -> "udp://${if (':' in address) "[$address]" else address}" }
             ?.takeIf { it.isNotEmpty() && DnsServers.dnsAddressListProblem(it).isEmpty() }
         dns = AlinkRouting.dns.copy(
-            remoteDns = supplied ?: AlinkRouting.dns.remoteDns,
+            remoteDns = DataStore.alinkRemoteDns.ifBlank { supplied ?: AlinkRouting.dns.remoteDns },
             dnsFinalOut = if (plan.automatic) "direct" else "remote",
         )
         plan.applyTo(this)

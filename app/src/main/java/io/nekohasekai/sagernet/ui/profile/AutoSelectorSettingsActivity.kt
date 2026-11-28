@@ -657,5 +657,6 @@ class AutoSelectorSettingsActivity : BindingSettingsActivity<AutoSelector>() {
         AutoSelectorSkip.CountryFilter -> R.string.autosel_skip_country
         AutoSelectorSkip.XrayFullChained -> R.string.autosel_skip_xray_chained
         AutoSelectorSkip.Unsupported -> R.string.autosel_skip_unsupported
+        AutoSelectorSkip.ProtocolFilter -> R.string.alink_ref_protocol_manual
     }
 }

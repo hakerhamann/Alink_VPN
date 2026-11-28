@@ -37,6 +37,21 @@ class AlinkPolicyTest {
     }
 
     @Test
+    fun domainModeIncludesOnlyBrowsersAndLeavesOtherDomainsDirect() {
+        val rules = AlinkAllowlist(setOf("example.target"), setOf("example.browser"),
+            setOf("approved.example.test"))
+        val plan = AlinkTrafficPlan.create(AlinkTrafficMode.DOMAIN, rules, emptySet(),
+            setOf("example.browser", "example.target"))
+        assertEquals(setOf("example.browser"), plan.packages)
+        val route = RouteProfile().also(plan::applyTo)
+        assertEquals(OutboundIds.DIRECT, route.default_outbound_id)
+        assertEquals(listOf("approved.example.test"), route.rules.single().domain_suffix)
+        assertFalse(AlinkTrafficPlan.create(
+            AlinkTrafficMode.DOMAIN, rules, emptySet(), setOf("example.target"),
+        ).canStart)
+    }
+
+    @Test
     fun emptySelectionCannotAccidentallyTunnelEverything() {
         val plan = AlinkTrafficPlan.create(AlinkTrafficMode.MANUAL, AlinkAllowlist.EMPTY,
             setOf("example.missing"), setOf("example.ordinary"))

@@ -40,6 +40,13 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var runningRouteId by configurationStore.long(Key.RUNNING_ROUTE)
 
     var selectedProxy by configurationStore.long(Key.PROFILE_ID)
+    var alinkIntroDone by configurationStore.boolean("alink_intro_done")
+    var alinkFavoriteIds by configurationStore.stringList("alink_favorite_ids")
+    var alinkProtocol by configurationStore.string("alink_protocol")
+    var alinkRecover by configurationStore.boolean("alink_recover") { true }
+    var alinkIpv6 by configurationStore.boolean("alink_ipv6") { true }
+    var alinkRemoteDns by configurationStore.string("alink_remote_dns")
+    var alinkUpdatePrefetch by configurationStore.boolean("alink_update_prefetch")
     var alinkSelector by configurationStore.long("alink_selector")
     var alinkTrafficMode by configurationStore.string("alink_traffic_mode") { "FULL" }
     var alinkAllowlist by configurationStore.string("alink_allowlist")

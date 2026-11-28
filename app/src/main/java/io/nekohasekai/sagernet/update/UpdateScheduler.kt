@@ -1,6 +1,7 @@
 package io.nekohasekai.sagernet.update
 
 import android.content.Context
+import android.net.ConnectivityManager
 import androidx.work.Constraints
 import androidx.work.Data
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -17,6 +18,7 @@ import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -33,7 +35,7 @@ object UpdateScheduler {
      * (Re)schedules or cancels the daily check; [keepExisting] (app start) leaves a scheduled check alone. [enabled]
      * overrides updateCheckAuto from a change listener, which runs before the new value is stored.
      */
-    fun schedule(keepExisting: Boolean = false, enabled: Boolean? = null) {
+    fun schedule(keepExisting: Boolean = false, enabled: Boolean? = null, restart: Boolean = false) {
         runOnDefaultDispatcher {
             val workManager = RemoteWorkManager.getInstance(app)
             try {
@@ -41,8 +43,9 @@ object UpdateScheduler {
                     workManager.cancelUniqueWork(WORK_NAME).await()
                     return@runOnDefaultDispatcher
                 }
+                val network = if (DataStore.alinkUpdatePrefetch) NetworkType.UNMETERED else NetworkType.CONNECTED
                 val request = PeriodicWorkRequest.Builder(CheckTask::class.java, 1, TimeUnit.DAYS)
-                    .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                    .setConstraints(Constraints.Builder().setRequiredNetworkType(network).build())
                     .setInputData(
                         // Runs in the :bg process like the other workers.
                         Data.Builder()
@@ -51,7 +54,11 @@ object UpdateScheduler {
                             .build()
                     )
                     .build()
-                val policy = if (keepExisting) ExistingPeriodicWorkPolicy.KEEP else ExistingPeriodicWorkPolicy.UPDATE
+                val policy = when {
+                    restart -> ExistingPeriodicWorkPolicy.CANCEL_AND_REENQUEUE
+                    keepExisting -> ExistingPeriodicWorkPolicy.KEEP
+                    else -> ExistingPeriodicWorkPolicy.UPDATE
+                }
                 workManager.enqueueUniquePeriodicWork(WORK_NAME, policy, request).await()
             } catch (e: Throwable) {
                 Logs.w("UpdateScheduler: scheduling failed", e)
@@ -75,9 +82,20 @@ object UpdateScheduler {
             val result = withContext(Dispatchers.IO) { UpdateChecker.check(applicationContext) }
             if (result is UpdateChecker.Result.Available) {
                 val offer = result.offer
-                if (offer.versionCode == 0L || offer.versionCode != DataStore.updateSkippedVersionCode) {
-                    UpdateNotifications.available(applicationContext, offer)
+                if (!DataStore.updateCheckAuto || offer.versionCode == DataStore.updateSkippedVersionCode) {
+                    return Result.success()
                 }
+                val connectivity = applicationContext.getSystemService(ConnectivityManager::class.java)
+                if (DataStore.alinkUpdatePrefetch && offer.installable && connectivity?.isActiveNetworkMetered == false) {
+                    try {
+                        withContext(Dispatchers.IO) { UpdateDownload.prepare(applicationContext, offer) }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        // A manual attempt remains available after storage, network, or verification errors.
+                    }
+                }
+                if (DataStore.updateCheckAuto) UpdateNotifications.available(applicationContext, offer)
             }
             return Result.success()
         }

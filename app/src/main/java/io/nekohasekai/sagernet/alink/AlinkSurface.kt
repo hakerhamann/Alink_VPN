@@ -60,7 +60,7 @@ internal class AlinkSurface(private val context: Context) {
     }
 
     fun glass(shape: LiquidShape = LiquidShape.PANEL, tint: Int = AlinkPalette.titanium,
-              strong: Boolean = false, press: Boolean = false) = LiquidGlass(shape, tint, strong, press).apply {
+              strong: Boolean = false, press: Boolean = false) = LiquidGlass(context, shape, tint, strong, press).apply {
         glassSurfaces[this] = Unit
         light(lightFrame)
     }
@@ -124,7 +124,13 @@ internal class AlinkSurface(private val context: Context) {
         minimumHeight = dp(76)
         setPadding(dp(12), dp(10), dp(13), dp(10))
         val edge = if (selected == true || highlighted) AlinkPalette.cyan else AlinkPalette.edge
-        background = glass(tint = if (highlighted || selected == true) edge else AlinkPalette.titanium,
+        val silhouette = when (glyph) {
+            AlinkIcon.SPARK, AlinkIcon.BOLT, AlinkIcon.REFRESH -> LiquidShape.CHIP
+            AlinkIcon.ROUTE, AlinkIcon.GLOBE, AlinkIcon.ACTIVITY -> LiquidShape.SHELL
+            AlinkIcon.SERVER, AlinkIcon.SETTINGS, AlinkIcon.TUNE -> LiquidShape.TRACK
+            else -> LiquidShape.PANEL
+        }
+        background = glass(silhouette, tint = if (highlighted || selected == true) edge else AlinkPalette.titanium,
             strong = highlighted || selected == true, press = click != null && enabled)
         val badge = FrameLayout(context).apply {
             background = glass(LiquidShape.DROP, accent)

@@ -108,7 +108,7 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
 
     private val ui by lazy { AlinkSurface(this) }
     private val liquidSettings by lazy { LiquidSettings(this) }
-    private val backdrop = LiquidBackdrop()
+    private val backdrop = LiquidBackdrop(this)
     private var liquidFrame = LiquidFrame()
     @Suppress("DEPRECATION")
     private val motion by lazy {
@@ -447,9 +447,13 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
         scroll.scrollTo(0, 0)
         drawPage()
         body.animate().cancel()
-        body.alpha = if (animate) .65f else 1f
-        body.translationY = if (animate) ui.dp(8).toFloat() else 0f
-        if (animate) body.animate().translationY(0f).alpha(1f).setDuration(195L).start()
+        body.alpha = if (animate) .78f else 1f
+        body.pivotY = 0f
+        body.cameraDistance = ui.dp(1450).toFloat()
+        body.rotationX = if (animate) -4.5f else 0f
+        body.translationY = if (animate) ui.dp(11).toFloat() else 0f
+        if (animate) body.animate().rotationX(0f).translationY(0f).alpha(1f).setDuration(230L)
+            .setInterpolator(android.view.animation.DecelerateInterpolator(1.6f)).start()
         if (page == Page.APP_RULES || page == Page.SMART_APPS) loadApps()
     }
 

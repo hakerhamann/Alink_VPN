@@ -21,8 +21,8 @@ import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
 import kotlin.math.abs
 
-internal enum class LiquidQuality(val frames: Int, val particles: Int, val mesh: Int) {
-    AUTO(30, 30, 12), ULTRA(60, 64, 20), BALANCED(30, 30, 12), ECO(12, 0, 6);
+internal enum class LiquidQuality(val frames: Int, val particles: Int) {
+    AUTO(30, 45), ULTRA(60, 160), BALANCED(30, 54), ECO(12, 0);
 
     companion object {
         fun choose(preferred: LiquidQuality, saver: Boolean, hot: Boolean, lowRam: Boolean): LiquidQuality = when {
@@ -78,6 +78,7 @@ internal class SpatialMotionController(
     private var lastVsync = 0L
     private var slowFrames = 0
     private var adaptiveEco = false
+    private var goodFrames = 0
     private var zeroX = 0f
     private var zeroY = 0f
     private var calibrated = false
@@ -103,6 +104,7 @@ internal class SpatialMotionController(
         calibrated = false
         slowFrames = 0
         adaptiveEco = false
+        goodFrames = 0
         ContextCompat.registerReceiver(context, powerChanges, IntentFilter().apply {
             addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
             addAction(Intent.ACTION_SCREEN_OFF)
@@ -154,12 +156,22 @@ internal class SpatialMotionController(
     }
 
     override fun doFrame(frameTimeNanos: Long) {
-        if (lastVsync != 0L && frame.quality == LiquidQuality.BALANCED && frame.animated) {
+        if (lastVsync != 0L && frame.animated && settings.quality == LiquidQuality.AUTO) {
             val lagged = frameTimeNanos - lastVsync > 43_000_000L
-            slowFrames = (slowFrames + if (lagged) 1 else -1).coerceIn(0, 10)
-            if (slowFrames == 10 && settings.quality == LiquidQuality.AUTO) {
-                adaptiveEco = true
-                refresh()
+            if (adaptiveEco) {
+                goodFrames = if (lagged) 0 else goodFrames + 1
+                if (goodFrames >= 180) {
+                    adaptiveEco = false
+                    goodFrames = 0
+                    slowFrames = 0
+                    refresh()
+                }
+            } else if (frame.quality == LiquidQuality.BALANCED) {
+                slowFrames = (slowFrames + if (lagged) 1 else -1).coerceIn(0, 10)
+                if (slowFrames == 10) {
+                    adaptiveEco = true
+                    refresh()
+                }
             }
         }
         lastVsync = frameTimeNanos
@@ -178,7 +190,7 @@ internal class SpatialMotionController(
                 draw(frame)
             }
         }
-        choreographer.postFrameCallback(this)
+        if (scheduled) choreographer.postFrameCallback(this)
     }
 
     override fun onSensorChanged(event: SensorEvent) {

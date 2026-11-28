@@ -1,5 +1,6 @@
 package io.nekohasekai.sagernet.alink
 
+import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorFilter
@@ -12,6 +13,7 @@ import android.graphics.RadialGradient
 import android.graphics.Rect
 import android.graphics.Shader
 import android.graphics.drawable.Drawable
+import android.view.View
 import androidx.core.graphics.PathParser
 import kotlin.math.sin
 
@@ -31,11 +33,18 @@ internal enum class LiquidShape(val outline: String) {
 
 /** Polished bevel, smoky volume and three reflecting lights. Geometry is shared by every screen. */
 internal class LiquidGlass(
+    context: Context,
     shape: LiquidShape,
     private val tint: Int = AlinkPalette.titanium,
     private val strong: Boolean = false,
     private val pressedFeedback: Boolean = false,
 ) : Drawable() {
+    private val optics by lazy { LiquidOptics.panel(context, shape, tint, strong) }
+    private val idleFrame = LiquidFrame()
+    private var frame = idleFrame
+    private var pressX = 0f
+    private var pressY = 0f
+    private var pressAt = -4f
     private val outline = PathParser.createPathFromPathData(shape.outline)
     private val path = Path()
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -80,10 +89,18 @@ internal class LiquidGlass(
     }
 
     fun light(frame: LiquidFrame) {
+        this.frame = frame
+        val ripple = frame.animated && frame.time - pressAt in 0f..1.1f
         val phase = if (frame.animated && strong && frame.quality != LiquidQuality.ECO) sin(frame.time * .52f) else 0f
-        if (viewX == frame.x && viewY == frame.y && wave == phase) return
+        if (!ripple && viewX == frame.x && viewY == frame.y && wave == phase) return
         viewX = frame.x; viewY = frame.y; wave = phase
         invalidateSelf()
+    }
+
+    override fun setHotspot(x: Float, y: Float) {
+        if (!pressedFeedback) return
+        pressX = x - bounds.left
+        pressY = y - bounds.top
     }
 
     override fun isStateful() = pressedFeedback
@@ -92,6 +109,7 @@ internal class LiquidGlass(
         val value = android.R.attr.state_pressed in state || android.R.attr.state_focused in state
         if (value == pressed) return false
         pressed = value
+        if (value) pressAt = frame.time
         invalidateSelf()
         return true
     }
@@ -102,7 +120,15 @@ internal class LiquidGlass(
         val h = bounds.height().toFloat()
         canvas.save()
         canvas.translate(bounds.left.toFloat(), bounds.top.toFloat())
-        if (pressed) canvas.scale(.977f, .945f, w / 2f, h / 2f)
+        val age = (frame.time - pressAt).coerceAtLeast(0f)
+        val pulse = if (frame.animated && age <= 1.1f) 1f - age / 1.1f else if (pressed) .36f else 0f
+        val gpu = if (canvas.isHardwareAccelerated && frame.quality != LiquidQuality.ECO) optics else null
+        if (gpu != null) {
+            gpu.draw(canvas, path, w, h, callback as? View, frame, intensity, opacity/255f, pressX, pressY, pulse, age)
+            canvas.restore()
+            return
+        }
+        if (pressed) canvas.scale(.991f, .965f, w / 2f, h / 2f)
         paint.style = Paint.Style.FILL
         layer(canvas, fill, if (pressed) 232 else opacity)
         lighting.setTranslate(w * (.17f * viewX + .08f * wave), h * (.36f * viewY))
@@ -134,7 +160,10 @@ internal class LiquidGlass(
 }
 
 /** Deep graphite waves behind all app screens. A different depth for the highlights and main material. */
-internal class LiquidBackdrop : Drawable() {
+internal class LiquidBackdrop(context: Context) : Drawable() {
+    private val optics by lazy { LiquidOptics.backdrop(context) }
+    private var frame = LiquidFrame()
+    private var light = 0f
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val lowerSeam = PathParser.createPathFromPathData("M-7 95C15 88 30 86 48 86C66 87 90 89 106 79")
     private val upperSeam = PathParser.createPathFromPathData("M38 -2C66 0 78 2 102 13")
@@ -161,14 +190,25 @@ internal class LiquidBackdrop : Drawable() {
         set(value) { if (field != value) { field = value; invalidateSelf() } }
 
     fun light(frame: LiquidFrame) {
+        this.frame = frame
+        val target = if (connected) 1f else 0f
+        val previous = light
+        light = if (frame.animated) light + (target-light)*.11f else target
         val wave = if (frame.animated) sin(frame.time * .31f) else 0f
-        if (x == frame.x && y == frame.y && t == wave) return
+        if (previous == light && x == frame.x && y == frame.y && t == wave) return
         x = frame.x; y = frame.y; t = wave
         layers = if (frame.quality == LiquidQuality.ECO) 4 else ribbons.size
         invalidateSelf()
     }
 
     override fun draw(canvas: Canvas) {
+        if (bounds.isEmpty) return
+        val gpu = if (canvas.isHardwareAccelerated && frame.quality != LiquidQuality.ECO) optics else null
+        if (gpu != null) {
+            gpu.draw(canvas, bounds.left.toFloat(), bounds.top.toFloat(), bounds.width().toFloat(),
+                bounds.height().toFloat(), frame, if (frame.animated) light else if (connected) 1f else 0f)
+            return
+        }
         canvas.save()
         canvas.translate(bounds.left.toFloat(), bounds.top.toFloat())
         canvas.scale(bounds.width() / 100f, bounds.height() / 100f)

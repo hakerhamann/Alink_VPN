@@ -1,6 +1,14 @@
 package io.nekohasekai.sagernet.alink
 
 import android.content.Context
+import android.graphics.Canvas
+import android.graphics.ColorFilter
+import android.graphics.Paint
+import android.graphics.PixelFormat
+import android.graphics.RadialGradient
+import android.graphics.Rect
+import android.graphics.Shader
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.text.SpannableString
 import android.text.TextUtils
@@ -45,7 +53,7 @@ internal class LiquidDashboard(
         setOnClickListener { performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY); toggle() }
     }
     private val traffic = LiquidTraffic(context)
-    private val status = ui.text("", 24, strong = true)
+    private val status = ui.text("", 25, strong = true)
     private val subtitle = ui.text("", 12, AlinkPalette.muted)
     private val signalDot = View(context)
     private val ru = ui.text("", 10, AlinkPalette.muted)
@@ -86,8 +94,8 @@ internal class LiquidDashboard(
         val hero = object : FrameLayout(context) {
             override fun onMeasure(w: Int, h: Int) {
                 val width = View.MeasureSpec.getSize(w)
-                val height = (width * .60f).toInt().coerceIn(ui.dp(188), ui.dp(288))
-                val side = minOf(height + ui.dp(8), (width * .62f).toInt())
+                val height = (width * .63f).toInt().coerceIn(ui.dp(190), ui.dp(304))
+                val side = minOf(height + ui.dp(8), (width * .66f).toInt())
                 core.layoutParams.width = side; core.layoutParams.height = side
                 super.onMeasure(w, View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
             }
@@ -274,7 +282,7 @@ internal class LiquidDashboard(
     }
     private fun TextView.change(value: CharSequence) { if (text != value) text = value }
     private fun View.dot(tint: Int) {
-        background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(tint) }
+        background = LiquidStatusLight(tint)
     }
     private fun View.action(click: () -> Unit) {
         isFocusable = true
@@ -285,4 +293,26 @@ internal class LiquidDashboard(
         fun formatDuration(seconds: Long): String = "%02d:%02d:%02d".format(java.util.Locale.ROOT,
             seconds.coerceAtLeast(0) / 3600, seconds.coerceAtLeast(0) / 60 % 60, seconds.coerceAtLeast(0) % 60)
     }
+}
+
+
+private class LiquidStatusLight(private val tint: Int) : Drawable() {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var radius = 0f
+
+    override fun onBoundsChange(bounds: Rect) {
+        radius = minOf(bounds.width(), bounds.height()) * .60f
+        if (radius <= 0f) return
+        paint.shader = RadialGradient(bounds.exactCenterX(), bounds.exactCenterY(), radius,
+            intArrayOf(0xffeef5ff.toInt(), tint, alpha(tint, 158), alpha(tint, 0)),
+            floatArrayOf(0f, .43f, .69f, 1f), Shader.TileMode.CLAMP)
+    }
+
+    override fun draw(canvas: Canvas) {
+        if (radius > 0f) canvas.drawCircle(bounds.exactCenterX(), bounds.exactCenterY(), radius, paint)
+    }
+
+    override fun setAlpha(alpha: Int) { paint.alpha = alpha }
+    override fun setColorFilter(colorFilter: ColorFilter?) { paint.colorFilter = colorFilter }
+    @Deprecated("Deprecated in Java") override fun getOpacity() = PixelFormat.TRANSLUCENT
 }

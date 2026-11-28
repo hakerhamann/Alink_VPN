@@ -47,10 +47,10 @@ class ScannerActivity : ThemedActivity(),
         binding = LayoutScannerBinding.inflate(layoutInflater)
         setContentView(binding.root)
         binding.ivFlashlight.background = io.nekohasekai.sagernet.alink.LiquidGlass(
-            io.nekohasekai.sagernet.alink.LiquidShape.LEFT_DROP, pressedFeedback = true,
+            this, io.nekohasekai.sagernet.alink.LiquidShape.LEFT_DROP, pressedFeedback = true,
         )
         binding.ivPhotoLibrary.background = io.nekohasekai.sagernet.alink.LiquidGlass(
-            io.nekohasekai.sagernet.alink.LiquidShape.RIGHT_DROP, pressedFeedback = true,
+            this, io.nekohasekai.sagernet.alink.LiquidShape.RIGHT_DROP, pressedFeedback = true,
         )
         binding.ivFlashlight.applyInsetMargin(bottom = true, horizontal = true)
         binding.ivPhotoLibrary.applyInsetMargin(bottom = true, horizontal = true)

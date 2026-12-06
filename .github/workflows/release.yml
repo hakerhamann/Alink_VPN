@@ -44,7 +44,13 @@ jobs:
           distribution: temurin
           java-version: '17'
       - name: Install Android Build Tools
-        run: sdkmanager 'build-tools;36.0.0'
+        run: |
+          archive="$RUNNER_TEMP/build-tools_r36_linux.zip"
+          curl --fail --silent --show-error --location --retry 3 \
+            --output "$archive" https://dl.google.com/android/repository/build-tools_r36_linux.zip
+          printf '%s  %s\n' 5d9ac77fb6ff43d9da518a337b4fcf8f9097113df531d99ccefe80ef7ce8250b "$archive" | sha256sum --check
+          unzip -q "$archive" -d "$RUNNER_TEMP/alink-build-tools"
+          echo "ALINK_BUILD_TOOLS=$RUNNER_TEMP/alink-build-tools/android-16" >> "$GITHUB_ENV"
       - name: Verify signed bundle
         env:
           RELEASE_VERSION: ${{ steps.release.outputs.version }}
@@ -52,7 +58,7 @@ jobs:
           python3 scripts/verify_pages_bundle.py --bundle bundle --output site \
             --version "$RELEASE_VERSION" --base-url "$ALINK_PAGES_URL" \
             --signer-file release/apk-signer.sha256 --public-key release/manifest-public.b64 \
-            --build-tools "$ANDROID_HOME/build-tools/36.0.0"
+            --build-tools "$ALINK_BUILD_TOOLS"
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5
         with:
           path: site

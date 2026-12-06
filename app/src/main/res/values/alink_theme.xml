@@ -1,0 +1,24 @@
+<resources>
+    <style name="Theme.Alink" parent="Theme.MaterialComponents.Light.NoActionBar">
+        <item name="colorPrimary">#A72B26</item>
+        <item name="colorPrimaryVariant">#86211E</item>
+        <item name="colorOnPrimary">#FFF7EA</item>
+        <item name="colorSecondary">#276342</item>
+        <item name="colorSurface">#FBF4E9</item>
+        <item name="colorOnSurface">#252420</item>
+        <item name="android:colorBackground">#F6EDE0</item>
+        <item name="android:windowBackground">#F6EDE0</item>
+        <item name="android:statusBarColor">#F6EDE0</item>
+        <item name="android:navigationBarColor">#232220</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:fontFamily">@font/alink_noto_regular</item>
+        <item name="android:windowSplashScreenBackground">#F6EDE0</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_alink_icon</item>
+    </style>
+    <style name="Theme.Alink.Dialog" parent="Theme.Alink">
+        <item name="android:windowIsFloating">true</item>
+        <item name="android:backgroundDimEnabled">true</item>
+        <item name="android:windowBackground">@drawable/alink_dialog_panel</item>
+    </style>
+</resources>

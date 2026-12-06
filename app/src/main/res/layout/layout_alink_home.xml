@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/alink_background"
+    android:clipToPadding="false"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:gravity="center_horizontal"
+        android:paddingStart="24dp"
+        android:paddingEnd="24dp"
+        android:paddingTop="22dp"
+        android:paddingBottom="20dp">
+
+        <TextView style="@style/Alink.Text.Title" android:text="@string/app_name" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:background="@drawable/alink_panel"
+            android:orientation="vertical"
+            android:gravity="center_horizontal"
+            android:padding="20dp">
+
+            <TextView android:id="@+id/status"
+                style="@style/Alink.Text.Heading" android:text="@string/alink_disconnected"
+                android:accessibilityLiveRegion="polite" />
+
+            <androidx.appcompat.widget.AppCompatImageButton
+                android:id="@+id/power"
+                android:layout_width="104dp"
+                android:layout_height="104dp"
+                android:layout_marginTop="18dp"
+                android:layout_marginBottom="15dp"
+                android:background="@drawable/alink_connection"
+                android:contentDescription="@string/alink_start"
+                android:foreground="?attr/selectableItemBackgroundBorderless"
+                android:elevation="4dp"
+                android:scaleType="centerInside"
+                app:srcCompat="@drawable/ic_alink_power" />
+
+            <TextView android:id="@+id/profile_name"
+                style="@style/Alink.Text.Value" android:text="@string/alink_server_none"
+                android:gravity="center" android:maxLines="2" android:ellipsize="end" />
+
+            <com.google.android.material.button.MaterialButton android:id="@+id/mode"
+                style="@style/Widget.MaterialComponents.Button.TextButton"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/alink_auto" android:textColor="@color/alink_text_primary"
+                android:textAllCaps="false" />
+        </LinearLayout>
+
+        <LinearLayout style="@style/Alink.Metric.Row"
+            android:background="@drawable/alink_panel" android:padding="16dp">
+            <LinearLayout style="@style/Alink.Metric.Column">
+                <TextView style="@style/Alink.Text.Label" android:text="@string/alink_latency" />
+                <TextView android:id="@+id/latency" style="@style/Alink.Text.Value" android:text="@string/alink_unknown" />
+            </LinearLayout>
+            <LinearLayout style="@style/Alink.Metric.Column">
+                <TextView style="@style/Alink.Text.Label" android:text="@string/alink_duration" />
+                <TextView android:id="@+id/duration" style="@style/Alink.Text.Value" android:text="@string/alink_unknown" />
+            </LinearLayout>
+            <LinearLayout style="@style/Alink.Metric.Column">
+                <TextView style="@style/Alink.Text.Label" android:text="@string/alink_received" />
+                <TextView android:id="@+id/received" style="@style/Alink.Text.Value" android:text="@string/alink_unknown" />
+            </LinearLayout>
+            <LinearLayout style="@style/Alink.Metric.Column">
+                <TextView style="@style/Alink.Text.Label" android:text="@string/alink_sent" />
+                <TextView android:id="@+id/sent" style="@style/Alink.Text.Value" android:text="@string/alink_unknown" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <LinearLayout style="@style/Alink.Metric.Row">
+            <LinearLayout style="@style/Alink.Metric.Column"
+                android:layout_marginEnd="6dp" android:background="@drawable/alink_panel" android:padding="12dp">
+                <TextView style="@style/Alink.Text.Label" android:text="@string/alink_ru" />
+                <TextView android:id="@+id/ru_value" style="@style/Alink.Text.Value" android:text="@string/alink_unknown" />
+            </LinearLayout>
+            <LinearLayout style="@style/Alink.Metric.Column"
+                android:layout_marginStart="6dp" android:background="@drawable/alink_panel" android:padding="12dp">
+                <TextView style="@style/Alink.Text.Label" android:text="@string/alink_global" />
+                <TextView android:id="@+id/global_value" style="@style/Alink.Text.Value" android:text="@string/alink_unknown" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <com.google.android.material.button.MaterialButton android:id="@+id/import_profile"
+            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="12dp" android:text="@string/alink_import"
+            android:textAllCaps="false" android:textColor="@color/alink_text_primary"
+            app:strokeColor="@color/alink_text_secondary" app:cornerRadius="20dp" />
+    </LinearLayout>
+</ScrollView>

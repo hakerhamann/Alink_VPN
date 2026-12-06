@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="zen_menu_brand" translatable="false">ALINK / 禅</string>
+    <string name="zen_menu_subtitle">All ALink VPN sections</string>
+    <string name="zen_menu_sections">Sections</string>
+    <string name="zen_menu_quick">Quick access</string>
+    <string name="zen_menu_privacy">Privacy</string>
+    <string name="zen_menu_stats">Statistics</string>
+    <string name="zen_menu_support">Support</string>
+    <string name="zen_menu_events">Events and errors</string>
+    <string name="zen_menu_app_profile">App profile</string>
+    <string name="zen_menu_about_hint">Version and information</string>
+    <string name="zen_menu_network_hint">DNS and IPv6</string>
+    <string name="zen_menu_android_notifications">Android notifications</string>
+</resources>

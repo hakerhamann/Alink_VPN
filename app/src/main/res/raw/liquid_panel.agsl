@@ -1,0 +1,42 @@
+uniform shader field;
+uniform float4 surface;
+uniform float4 sceneView;
+uniform float4 motion;
+uniform float4 material;
+uniform float4 touch;
+uniform float3 tint;
+float level(float2 p) { return float(field.eval(p).r); }
+half4 main(float2 xy) {
+    float2 texel=surface.xy/144.;
+    float heightField=level(xy);
+    float2 slope=float2(level(xy+float2(texel.x,0.))-level(xy-float2(texel.x,0.)),
+        level(xy+float2(0.,texel.y))-level(xy-float2(0.,texel.y)));
+    float2 p=xy/surface.xy;
+    float2 press=(xy-touch.xy)/max(surface.y,1.);
+    float d=length(press);
+    float ripple=gaussian(d-touch.z*.82,.074)*touch.w;
+    float bevel=1.-smoothstep(0.,.32,heightField);
+    float2 gradient=slope/max(.052,length(slope));
+    float3 n=normalize(float3(-gradient*(.13+1.10*bevel)-press*ripple*.31,1.));
+    float3 reflection=reflect(float3(0.,0.,-1.),n);
+    float3 refracted=refract(float3(0.,0.,-1.),n,1./1.46);
+    float fresnel=pow(1.-abs(n.z),2.2);
+    float2 world=sceneView.xy+p*sceneView.zw;
+    float3 under=environment(world+refracted.xy*(.11+.03*bevel),motion);
+    float3 studio=environment(world+reflection.xy*.33,motion);
+    float2 highlight=float2(.20+motion.x*.16,.05+motion.y*.25);
+    float white=gaussian(length((p-highlight)*float2(2.1,.9)),.44)*(.24+fresnel);
+    float3 copper=float3(.99,.57,.34);
+    float3 ice=mix(float3(.44,.63,.88),tint,.45);
+    float side=clamp(p.x,0.,1.);
+    float3 reflectedTint=mix(copper,ice,side);
+    float rim=gaussian(heightField-.026,.040);
+    float bevelHighlight=gaussian(heightField-.13,.07);
+    float3 color=under*.68+studio*(.34+.24*bevel) + float3(.013,.020,.032);
+    color+=reflectedTint*(rim*(.19 + .45*material.x)*(.35+.65*abs(n.x+n.y)*.72)
+        + bevelHighlight*.085+fresnel*.19+ripple*.40);
+    color+=white*float3(.48,.57,.70)*(.39 + .3*material.y);
+    color*=1.-.17*gaussian(p.y-.52,.25);
+    float a=clamp(material.z,0.,1.);
+    return half4(half3(clamp(color,0.,1.)*a),half(a));
+}

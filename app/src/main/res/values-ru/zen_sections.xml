@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="zen_appearance_ornaments">Графика Zen</string>
+    <string name="zen_appearance_ornaments_hint">Пейзаж Фудзи и сакура на экранах</string>
+    <string name="zen_appearance_motion">Уменьшение движения</string>
+    <string name="zen_appearance_motion_hint">Статичный индикатор VPN</string>
+    <string name="zen_stats_totals">Получено: %1$s\nОтправлено: %2$s\nДлительность: %3$s</string>
+    <string name="zen_about_details">Сборка %1$d · Xray, sing-box и AmneziaWG</string>
+    <string name="zen_profiles_title">Профили и подписки</string>
+    <string name="zen_servers_title">Серверы и маршруты</string>
+    <string name="zen_telegram_check">Проверить Telegram</string>
+    <string name="zen_telegram_check_hint">Проверка официальных дата-центров через текущий профиль VPN</string>
+    <string name="zen_telegram_check_connect">Подключите VPN и повторите проверку.</string>
+    <string name="zen_telegram_check_running">Ожидаем ответа MTProto через VPN…</string>
+    <string name="zen_telegram_check_changed">Подключение VPN сменилось во время проверки. Запустите её ещё раз.</string>
+    <string name="zen_telegram_response">Ответ MTProto · %1$d мс</string>
+    <string name="zen_telegram_no_response">Нет корректного ответа MTProto</string>
+</resources>

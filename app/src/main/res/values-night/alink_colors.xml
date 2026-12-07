@@ -1,0 +1,8 @@
+<resources>
+    <color name="alink_background">#111827</color>
+    <color name="alink_card">#1B2537</color>
+    <color name="alink_text_primary">#ECF1FC</color>
+    <color name="alink_text_secondary">#AEBDD5</color>
+    <color name="alink_action">#3458CF</color>
+    <color name="alink_action_connected">#237C6C</color>
+</resources>

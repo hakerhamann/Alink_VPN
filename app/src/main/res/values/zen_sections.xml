@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="zen_appearance_ornaments">Zen artwork</string>
+    <string name="zen_appearance_ornaments_hint">Fuji landscape and sakura on screens</string>
+    <string name="zen_appearance_motion">Reduce motion</string>
+    <string name="zen_appearance_motion_hint">Use a static connection indicator</string>
+    <string name="zen_stats_totals">Received: %1$s\nSent: %2$s\nDuration: %3$s</string>
+    <string name="zen_about_details">Build %1$d · Xray, sing-box and AmneziaWG</string>
+    <string name="zen_profiles_title">Profiles and subscriptions</string>
+    <string name="zen_servers_title">Servers and routes</string>
+    <string name="zen_telegram_check">Check Telegram</string>
+    <string name="zen_telegram_check_hint">Check official data centers through the current VPN profile</string>
+    <string name="zen_telegram_check_connect">Connect to the VPN and try again.</string>
+    <string name="zen_telegram_check_running">Waiting for an MTProto reply through the VPN…</string>
+    <string name="zen_telegram_check_changed">The VPN connection changed during the check. Run it again.</string>
+    <string name="zen_telegram_response">MTProto replied · %1$d ms</string>
+    <string name="zen_telegram_no_response">No valid MTProto reply</string>
+</resources>

@@ -1,0 +1,11 @@
+<resources>
+    <style name="ThemeOverlay.Alink.Zen.Dialog" parent="ThemeOverlay.MaterialComponents.MaterialAlertDialog">
+        <item name="android:backgroundDimAmount">0.45</item>
+        <item name="android:textColorPrimary">#252420</item>
+        <item name="android:textColorSecondary">#5C5248</item>
+        <item name="colorSurface">#FBF4E9</item>
+        <item name="colorOnSurface">#252420</item>
+        <item name="colorPrimary">#A72B26</item>
+        <item name="colorAccent">#A72B26</item>
+    </style>
+</resources>

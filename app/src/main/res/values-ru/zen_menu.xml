@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="zen_menu_privacy">Приватность</string>
+    <string name="zen_menu_stats">Статистика</string>
+    <string name="zen_menu_support">Поддержка</string>
+    <string name="zen_menu_events">События и ошибки</string>
+    <string name="zen_menu_network_hint">DNS и IPv6</string>
+    <string name="zen_menu_android_notifications">Уведомления Android</string>
+    <string name="zen_support_contact">Написать разработчику в Telegram</string>
+    <string name="zen_support_telegram_required">Для открытия чата установите Telegram.</string>
+</resources>

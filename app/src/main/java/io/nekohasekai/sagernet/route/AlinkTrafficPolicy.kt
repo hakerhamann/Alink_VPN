@@ -1,0 +1,84 @@
+package io.nekohasekai.sagernet.route
+
+enum class AlinkTrafficMode { FULL, AUTO, MANUAL, DOMAIN }
+
+/** Android app counterparts of services approved for GLOBAL on 2026-11-28. The VPS owns domain rules. */
+internal object AlinkGlobalApps {
+    val packages = setOf(
+        "com.google.android.youtube", "com.google.android.apps.youtube.music", // YouTube
+        "org.telegram.messenger", "org.telegram.messenger.web", "org.thunderdog.challegram", // Telegram
+        "com.whatsapp", "com.whatsapp.w4b",
+        "com.instagram.android", "com.instagram.lite",
+        "com.facebook.katana", "com.facebook.lite", "com.facebook.orca",
+        "com.instagram.barcelona", // Threads
+        "com.twitter.android", "com.discord", "com.viber.voip", "org.thoughtcrime.securesms",
+        "com.snapchat.android", "com.linkedin.android", "xyz.blueskyweb.app",
+        "com.openai.chatgpt", "com.anthropic.claude", "com.google.android.apps.bard", "com.microsoft.copilot",
+        "com.suno.android", "com.grammarly.android.keyboard",
+        "com.spotify.music", "com.spotify.lite", "com.netflix.mediaclient", "com.soundcloud.android",
+        "com.patreon.android", "com.supercell.brawlstars", "com.strava", "com.ticketmaster.mobile.android.na",
+        "com.realtimeboard", // Miro
+        "com.canva.editor", "notion.id", "com.quora.android", "com.chess",
+        "com.google.android.apps.magazines", // Google News
+        "com.pixabay.pixabayapp", "com.pexels.app",
+    )
+}
+
+/** A delta from the built-in selection. Keep explicit choices even if an app is removed or defaults change. */
+internal object AlinkSmartOverrides {
+    fun apply(defaults: Set<String>, overrides: List<String>): Set<String> = defaults.toMutableSet().apply {
+        for (entry in overrides) {
+            if (entry.startsWith("-")) remove(entry.drop(1)) else add(entry)
+        }
+    }
+
+    fun set(overrides: List<String>, packageId: String, included: Boolean): List<String> =
+        overrides.filterNot { it == packageId || it == "-$packageId" } +
+            if (included) packageId else "-$packageId"
+}
+
+data class AlinkTrafficPlan(
+    val mode: AlinkTrafficMode,
+    val packages: Set<String> = emptySet(),
+    val browsers: Set<String> = emptySet(),
+) {
+    val restricted: Boolean get() = mode != AlinkTrafficMode.FULL
+    val canStart: Boolean get() = !restricted || packages.isNotEmpty()
+
+    internal val browserDirectSuffixes: List<String>
+        get() = if (browsers.isEmpty()) emptyList() else listOf(
+            ".ru", ".su", ".xn--p1ai", "yastatic.net", "yandex.net", "ozonusercontent.com",
+        )
+
+    internal fun applyBrowserRules(route: RouteProfile) {
+        if (browsers.isEmpty()) return
+        route.rules.add(RouteRule().apply {
+            outbound_id = OutboundIds.DIRECT
+            package_name.addAll(browsers.sorted())
+            domain_suffix.addAll(browserDirectSuffixes)
+        })
+    }
+
+    companion object {
+        fun create(
+            mode: AlinkTrafficMode,
+            approved: Set<String>,
+            browsers: Set<String>,
+            manual: Set<String>,
+            overrides: List<String>,
+            installed: Set<String>,
+        ): AlinkTrafficPlan {
+            val selected = when (mode) {
+                AlinkTrafficMode.FULL -> emptySet()
+                AlinkTrafficMode.MANUAL -> manual
+                AlinkTrafficMode.AUTO -> AlinkSmartOverrides.apply(approved + browsers, overrides)
+                AlinkTrafficMode.DOMAIN -> browsers
+            }
+            val packages = selected.intersect(installed)
+            val splitBrowsers = if (mode == AlinkTrafficMode.AUTO || mode == AlinkTrafficMode.DOMAIN) {
+                browsers.intersect(packages)
+            } else emptySet()
+            return AlinkTrafficPlan(mode, packages, splitBrowsers)
+        }
+    }
+}

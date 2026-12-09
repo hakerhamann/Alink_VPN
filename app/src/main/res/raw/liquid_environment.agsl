@@ -1,0 +1,40 @@
+float gaussian(float value,float width) {
+    float s=value/width;
+    return exp(-s*s);
+}
+float3 silk(float distance,float width,float x,float3 metal,float3 rim,float turn) {
+    float level=distance/width;
+    float center=exp(-level*level*.7);
+    float light=.12+.88*gaussian(x-turn,.34);
+    float upper=gaussian(level-.73,.10);
+    float lower=gaussian(level+.72,.10);
+    float broad=gaussian(level-.49,.29);
+    return center*(metal*.17+broad*metal*.38)+light*(upper*rim*.63+lower*rim*.20);
+}
+float3 environment(float2 p,float4 motion) {
+    float x=p.x, y=p.y;
+    float strength=motion.w;
+    float t=motion.z;
+    float top=.027+.34*x*x+.031*sin(x*8.1+t*.22)+motion.y*.032;
+    float lower=.84+.14*(x-.52)*(x-.52)+.035*sin(x*5.4+1.5)+motion.x*.024;
+    float left=.01+.13*sin(y*5.5-1.8)+.12*y+motion.x*.02;
+    float right=1.02+.13*sin(y*5.7+1.)-.060*y+motion.y*.018;
+    float3 blue=float3(.23,.36,.55);
+    float3 chrome=float3(.86,.79,.76);
+    float3 amber=float3(.82,.46,.26);
+    float3 warm=mix(chrome,amber,.23+strength*.32);
+    float3 cold=mix(chrome,float3(.40,.73,.96),strength*.54);
+    float3 value=float3(.020,.025,.034);
+    value+=gaussian(x-.58,.56)*gaussian(y-.57,.63)*float3(.014,.021,.030);
+    value+=silk(y-top,.047,x,blue,cold,.74)*1.12;
+    value+=gaussian(y-top+.002,.0028)*gaussian(x-.88,.15)*warm*.19;
+    value+=silk(y-top-.028-.08*x,.035,x,blue,warm,.91)*.46;
+    value+=silk(y-lower,.061,x,blue,cold,.66)*1.05;
+    value+=gaussian(y-lower-.004,.0039)*gaussian(x-.30,.14)*warm*.21;
+    value+=silk(y-lower-.082*sin(x*4.6)-.066,.045,x,blue,warm,.25)*.43;
+    value+=silk(x-left,.065,y,blue,warm,.53)*.57;
+    value+=silk(x-right,.095,y,blue,cold,.53)*.50;
+    value-=gaussian(x-.5,.28)*gaussian(y-.63,.44)*.011;
+    float vignette=1.-.30*clamp(length((p-.5)*1.25),0.,1.);
+    return max(value*vignette,float3(.006,.008,.012));
+}

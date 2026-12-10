@@ -571,6 +571,8 @@
     <string name="dial_udp_fragment">UDP fragment</string>
     <string name="dial_reuse_addr">Reuse address</string>
     <string name="masque_http_version">HTTP version</string>
+    <string name="validation_masque_client_auth">Enter a username without a colon and a password.</string>
+    <string name="validation_masque_client_tls">MASQUE CONNECT-IP requires TLS with certificate verification.</string>
     <string name="masque_disable_version_fallback">Disable version fallback</string>
     <string name="raw_json_summary">Edit every field of this profile as JSON</string>
     <string name="raw_json">Raw JSON</string>

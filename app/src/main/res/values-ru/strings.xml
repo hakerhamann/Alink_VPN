@@ -880,6 +880,8 @@
     <string name="log_share">Поделиться журналом</string>
     <string name="masque_disable_version_fallback">Отключить откат версии</string>
     <string name="masque_http_version">Версия HTTP</string>
+    <string name="validation_masque_client_auth">Укажите имя пользователя без двоеточия и пароль.</string>
+    <string name="validation_masque_client_tls">Для MASQUE CONNECT-IP требуется TLS с проверкой сертификата.</string>
     <string name="mieru_multiplexing">Мультиплексирование</string>
     <string name="mieru_server_ports">Диапазоны портов</string>
     <string name="mieru_traffic_pattern">Шаблон трафика</string>

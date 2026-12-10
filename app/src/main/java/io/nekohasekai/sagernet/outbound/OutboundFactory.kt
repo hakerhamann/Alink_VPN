@@ -38,7 +38,7 @@ object OutboundFactory {
     @JvmField
     val ALL_TYPES: List<String> = listOf(
         "socks", "http", "shadowsocks", "chain", "autoselector", "vmess", "trojan", "vless", "xrayvless", "hysteria",
-        "tuic", "trusttunnel", "anytls", "mieru", "snell", "shadowtls", "wireguard", "masque", "openvpn",
+        "tuic", "trusttunnel", "anytls", "mieru", "snell", "shadowtls", "wireguard", "masque", "masque-client", "openvpn",
         "openconnect", "tailscale", "ssh", "custom", "extracore", "naive", "direct", "dnstt", "masterdns",
     )
 
@@ -59,6 +59,7 @@ object OutboundFactory {
         "hysteria" to "Hysteria", "tuic" to "Tuic", "trusttunnel" to "TrustTunnel",
         "anytls" to "AnyTls", "mieru" to "Mieru", "snell" to "Snell", "shadowtls" to "ShadowTls",
         "wireguard" to "WireGuard", "masque" to "Masque", "openvpn" to "OpenVpn", "openconnect" to "OpenConnect",
+        "masque-client" to "MasqueClient",
         "ssh" to "Ssh", "custom" to "Custom", "naive" to "Naive", "direct" to "Direct", "chain" to "Chain",
         "autoselector" to "AutoSelector", "dnstt" to "Dnstt", "masterdns" to "MasterDns",
     )
@@ -133,6 +134,7 @@ object OutboundFactory {
         Protocol("shadowtls", listOf("shadowtls://"), listOf("shadowtls"), emptyList()),
         Protocol("wireguard", listOf("awg://", "wg://", "wireguard://"), listOf("wireguard"), listOf("wireguard")),
         Protocol("masque", emptyList(), listOf("masque"), listOf("masque")),
+        Protocol("masque-client", emptyList(), listOf("masque-client"), emptyList()),
         Protocol("ssh", listOf("ssh://"), listOf("ssh"), listOf("ssh")),
         Protocol("naive", listOf("naive+https://", "naive+quic://"), listOf("naive"), emptyList()),
         // dnst:// links of the masterdns transport go to masterdns, see parseLink.

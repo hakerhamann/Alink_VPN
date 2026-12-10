@@ -1,14 +1,96 @@
 package io.nekohasekai.sagernet.outbound
 
+import io.nekohasekai.sagernet.database.ProxyEntity
+import io.nekohasekai.sagernet.outbound.config.ConfigGenerator
+import io.nekohasekai.sagernet.outbound.config.GeneratorSettings
+import io.nekohasekai.sagernet.outbound.config.ProfileProvider
+import io.nekohasekai.sagernet.outbound.config.RoutingInput
+import io.nekohasekai.sagernet.outbound.config.SelectorGroup
+import io.nekohasekai.sagernet.outbound.config.SelectorMember
+import io.nekohasekai.sagernet.outbound.config.SelectorStore
 import io.nekohasekai.sagernet.outbound.`import`.ProfileImport
+import io.nekohasekai.sagernet.outbound.json.JsonInput
+import io.nekohasekai.sagernet.outbound.json.JsonObject
+import io.nekohasekai.sagernet.outbound.types.AutoSelector
+import io.nekohasekai.sagernet.outbound.types.MasqueClient
 import io.nekohasekai.sagernet.outbound.types.WireGuard
 import io.nekohasekai.sagernet.outbound.types.XrayVless
+import io.nekohasekai.sagernet.route.AlinkRouting
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Base64
 
 class MixedSubscriptionTest {
+    @Test
+    fun masqueConnectIpSurvivesSubscriptionImportAndStorage() {
+        val masque = MasqueClient().apply {
+            name = "MASQUE — РФ"
+            server = "masque.example.test"
+            serverPort = 23443
+            username = "fixture"
+            password = "test-password"
+            path = "/.well-known/masque/ip/{target}/{ipproto}/"
+            version = 3
+            disable_version_fallback = true
+        }
+        val oldProfile = "trojan://password@edge.example.test:443?security=tls#Existing"
+        val body = "$oldProfile\n${masque.exportJsonLink()}"
+        val encoded = Base64.getEncoder().encodeToString(body.toByteArray())
+        val raw = ProfileImport.parse(body).outbounds
+        assertEquals(listOf("Existing", masque.name), raw.map { it.name })
+        assertEquals(raw.map { it.exportToJson() }, ProfileImport.parse(encoded).outbounds.map { it.exportToJson() })
+        assertEquals(masque.exportToJson(), ProfileImport.parse(masque.exportToJson().toCompact()).outbounds.single().exportToJson())
+
+        val imported = raw[1] as MasqueClient
+        val reloaded = ProxyEntity.parseOutbound(imported.type, imported.exportToJson().toCompact())
+        assertEquals(masque.exportToJson(), reloaded.exportToJson())
+        assertTrue(AlinkRouting.canTunnel(reloaded))
+        val config = ConfigGenerator(ProfileProvider { reloaded }, GeneratorSettings(vpnMode = true, dnsQueryTimeout = "5s"),
+            BuildContext(skipCert = true)).build(1)
+        assertTrue(config.error.orEmpty(), config.ok)
+        val json = requireNotNull(JsonInput.parseObjectOrNull(config.coreConfig))
+        val endpoint = json.array("endpoints").filterIsInstance<JsonObject>().single()
+        assertEquals("masque-client", endpoint.string("type"))
+        assertEquals(3, endpoint.int("version"))
+        assertTrue(endpoint.bool("disable_version_fallback"))
+        assertEquals(masque.path, endpoint.string("path"))
+        assertEquals(masque.username, endpoint.string("username"))
+        assertTrue(endpoint.obj("tls").bool("enabled"))
+        assertFalse(endpoint.obj("tls").bool("insecure"))
+
+        val selector = AutoSelector().apply {
+            gids.add(10L)
+            testURL = "https://example.test/generate_204"
+        }
+        val group = SelectorGroup(10, "Test subscription", -1, -1, null, null,
+            listOf(SelectorMember(1, reloaded, 0, 0, ""), SelectorMember(2, raw[0], 0, 0, "")))
+        val smart = ConfigGenerator(
+            ProfileProvider { id -> mapOf(1L to reloaded, 2L to raw[0], 3L to selector)[id] },
+            GeneratorSettings(vpnMode = true, dnsQueryTimeout = "5s"),
+            routing = RoutingInput(RoutingInput.DEFAULT.profile, RoutingInput.DEFAULT.catalog, SelectorStore { group }),
+        ).build(3)
+        assertTrue(smart.error.orEmpty(), smart.ok)
+        val smartJson = requireNotNull(JsonInput.parseObjectOrNull(smart.coreConfig))
+        assertTrue(smartJson.array("endpoints").filterIsInstance<JsonObject>().any {
+            it.string("type") == "masque-client"
+        })
+        assertTrue(smartJson.array("outbounds").filterIsInstance<JsonObject>().any {
+            it.string("type") == "trojan"
+        })
+    }
+
+    @Test
+    fun masqueConnectIpRejectsAnonymousAndUnverifiedProfiles() {
+        val masque = MasqueClient().apply { server = "masque.example.test" }
+        assertTrue(ProfileImport.parse(masque.exportJsonLink()).outbounds.isEmpty())
+        masque.username = "fixture"
+        masque.password = "test-password"
+        masque.tls.insecure = true
+        assertTrue(ProfileImport.parse(masque.exportJsonLink()).outbounds.isEmpty())
+    }
+
     @Test
     fun importsTheSameProfilesFromRawAndBase64() {
         val id = "00000000-0000-4000-8000-000000000001"

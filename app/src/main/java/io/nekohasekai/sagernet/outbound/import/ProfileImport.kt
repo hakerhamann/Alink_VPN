@@ -499,7 +499,12 @@ object ProfileImport {
 
             val subType = singBoxSubType(doc)
             if (subType == SingBoxSubType.OutboundObject) {
-                val tag = (doc as JsonObject).string("tag")
+                val obj = doc as JsonObject
+                if (obj.string("type") == "masque-client") {
+                    singBox(JsonArray().apply { add(obj) }, SingBoxSubType.OutboundJsonArray)
+                    return
+                }
+                val tag = obj.string("tag")
                 val custom = Custom.fromSingBoxOutboundText(text)
                 accept(custom, custom != null, ArrayList()) { singBoxSource(false, tag, 1) }
                 return

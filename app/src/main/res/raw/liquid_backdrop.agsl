@@ -1,0 +1,8 @@
+uniform float4 surface;
+uniform float4 motion;
+half4 main(float2 xy) {
+    float2 p=(xy-surface.xy)/surface.zw;
+    float3 color=environment(p,motion);
+    float noise=fract(sin(dot(mod(xy,137.),float2(12.9898,78.233)))*4375.85);
+    return half4(half3(color+(noise-.5)*.005),1.);
+}

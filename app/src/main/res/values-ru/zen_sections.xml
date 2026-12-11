@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="zen_stats_totals">Получено: %1$s\nОтправлено: %2$s\nДлительность: %3$s</string>
+    <string name="zen_about_details">Сборка %1$d · Xray, sing-box и AmneziaWG</string>
+    <string name="zen_profiles_title">Профили и подписки</string>
+    <string name="zen_servers_title">Серверы и маршруты</string>
+</resources>

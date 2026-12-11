@@ -1,5 +1,10 @@
 # Изменения
 
+## 0.10.18
+
+- ALink VPN импортирует защищённые профили MASQUE CONNECT-IP из подписок, включая «MASQUE — РФ» в BAZA.
+- ALink VPN imports authenticated MASQUE CONNECT-IP subscription profiles, including “MASQUE — РФ” in BAZA.
+
 ## 0.10.17
 
 - Рекламный фильтр пропускает трафик приложений YouTube и доменов воспроизведения, чтобы не прерывать обычные видео и Shorts. Исключение действует и при обновлении с уже включённым фильтром.

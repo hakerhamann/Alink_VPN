@@ -1,0 +1,26 @@
+<resources>
+    <string name="server_main">Основные</string>
+    <string name="server_youtube">YouTube без рекламы</string>
+    <string name="server_reserve">Резервные · CDN</string>
+    <string name="server_direct">Прямые</string>
+    <string name="server_outside">Вне выбранной группы</string>
+    <string name="server_open">Развёрнуто</string>
+    <string name="server_closed">Свёрнуто</string>
+    <string name="server_empty">Нет подключений</string>
+    <string name="server_pending">Ответили — из %1$d</string>
+    <string name="server_replies">Ответили %1$d из %2$d</string>
+    <string name="server_auto">Автовыбор в группе</string>
+    <string name="server_assign">Изменить группу</string>
+    <string name="server_detect">Определять автоматически</string>
+    <string name="poll_title">Проверка задержки на этом экране</string>
+    <string name="poll_off">Только вручную</string>
+    <string name="poll_every">Каждые %1$d с</string>
+    <string name="balance_help">Можно менять маршрут со временем или распределять новые соединения между серверами. Для этого включите восстановление. Сайт может заметить смену IP.</string>
+    <string name="pool_help">Сколько серверов VPN может использовать за один раз. Больше вариантов требуют больше памяти.</string>
+    <string name="ready_help">Сколько рабочих подключений держать готовыми для быстрой замены. Чем больше, тем чаще VPN проверяет сеть.</string>
+    <string name="interval_help">Как часто VPN сравнивает активные маршруты. Редкие проверки экономят заряд. Ноль возвращает интервал стратегии.</string>
+    <string name="tolerance_help">На сколько быстрее должен быть другой сервер, чтобы сменить рабочий. Ноль возвращает порог стратегии.</string>
+    <string name="max_rtt_help">Более медленные серверы остаются на крайний случай. Ноль снимает ограничение.</string>
+    <string name="update_ready_hint">Обновление загружено и проверено. Нажмите, чтобы установить.</string>
+    <string name="update_ready_title">Установить ALink VPN %1$s</string>
+</resources>

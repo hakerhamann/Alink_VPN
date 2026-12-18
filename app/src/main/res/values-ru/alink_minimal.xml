@@ -15,7 +15,7 @@
     <string name="alink_disconnect">Отключить</string>
     <string name="alink_mode_value">Маршрут · %1$s</string>
     <string name="alink_auto_route">Автовыбор</string>
-    <string name="alink_auto_description">Сравнивает задержку и переключается при сбое сервера.</string>
+    <string name="alink_auto_description">Выбрать подходящий сервер среди всех групп.</string>
     <string name="alink_choose_server">Выберите сервер</string>
     <string name="alink_route_count">СЕРВЕРЫ · %1$d</string>
     <string name="alink_routes_empty">Добавьте подписку или ссылку на сервер.</string>

@@ -31,6 +31,9 @@ import kotlinx.coroutines.launch
 class UpdateActivity : ThemedActivity() {
 
     companion object {
+        fun readyIntent(context: Context, code: Long) =
+            Intent(context, UpdateActivity::class.java).putExtra(UpdateReceiver.EXTRA_VERSION_CODE, code)
+
         fun start(context: Context) {
             context.startActivity(Intent(context, UpdateActivity::class.java))
         }
@@ -40,6 +43,7 @@ class UpdateActivity : ThemedActivity() {
     override val alinkDialog = true
 
     private lateinit var binding: LayoutUpdateBinding
+    private var requestedCode = 0L
     private var awaitingPermission: UpdateChecker.Offer? = null
 
     private val unknownSources = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -79,7 +83,8 @@ class UpdateActivity : ThemedActivity() {
             if (state is State.Idle || state is State.UpToDate || state is State.Available ||
                 state is State.Failed && state.offer == null
             ) {
-                UpdateManager.check()
+                requestedCode = intent.getLongExtra(UpdateReceiver.EXTRA_VERSION_CODE, 0)
+                UpdateManager.check(requestedCode)
             }
         }
         lifecycleScope.launch {
@@ -129,7 +134,12 @@ class UpdateActivity : ThemedActivity() {
                 })
             }
 
-            is State.Available -> renderOffer(state.offer)
+            is State.Available -> {
+                if (requestedCode == state.offer.versionCode && state.offer.installable) {
+                    requestedCode = 0
+                    startUpdate(state.offer)
+                } else renderOffer(state.offer)
+            }
 
             is State.Downloading -> {
                 show(getString(R.string.update_downloading), null, progress = false)

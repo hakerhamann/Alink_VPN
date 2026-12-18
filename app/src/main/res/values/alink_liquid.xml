@@ -57,12 +57,12 @@
     <string name="liquid_auto_fast">Low latency</string>
     <string name="liquid_auto_economy">Fewer checks</string>
     <string name="liquid_auto_policy_detail">Compare every %1$d s · switch threshold %2$d ms</string>
-    <string name="liquid_auto_threshold_hint">While the current connection works, a candidate must improve latency by the threshold to replace it within the same priority group.</string>
+    <string name="liquid_auto_threshold_hint">The strategy sets the check interval and switch threshold. Tap it to reset both manual values. These rules apply during automatic selection.</string>
     <string name="liquid_auto_passive">Consider traffic failures</string>
-    <string name="liquid_auto_passive_hint">Use failures in real traffic as well as active checks.</string>
+    <string name="liquid_auto_passive_hint">Frequent failures in app connections count against a server even if it passes latency checks.</string>
     <string name="liquid_auto_priority">Preferred subscription</string>
     <string name="liquid_auto_no_priority">No preference</string>
-    <string name="liquid_auto_priority_hint">Prefer working connections from this subscription. With recovery enabled, other subscriptions can serve as backups.</string>
+    <string name="liquid_auto_priority_hint">The VPN prefers working servers from this subscription in the selected group. Other subscriptions can provide backups.</string>
     <string name="alink_journal">Journal</string>
     <string name="alink_journal_hint">Live connections, DNS and VPN events</string>
     <string name="alink_journal_scope">Traffic handled by ALink. Apps outside the tunnel and queries encrypted by browsers may be invisible here. The event history is limited to the local log buffer.</string>

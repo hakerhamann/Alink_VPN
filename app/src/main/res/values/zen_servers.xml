@@ -1,0 +1,26 @@
+<resources>
+    <string name="server_main">Main</string>
+    <string name="server_youtube">Ad-free YouTube</string>
+    <string name="server_reserve">Backup · CDN</string>
+    <string name="server_direct">Direct</string>
+    <string name="server_outside">Outside the selected group</string>
+    <string name="server_open">Expanded</string>
+    <string name="server_closed">Collapsed</string>
+    <string name="server_empty">No connections</string>
+    <string name="server_pending">Responded — of %1$d</string>
+    <string name="server_replies">Responded %1$d of %2$d</string>
+    <string name="server_auto">Auto-select in group</string>
+    <string name="server_assign">Change group</string>
+    <string name="server_detect">Detect automatically</string>
+    <string name="poll_title">Latency checks on this screen</string>
+    <string name="poll_off">Manual only</string>
+    <string name="poll_every">Every %1$d s</string>
+    <string name="balance_help">Rotate routes over time or split new connections across servers. Requires recovery. Websites may see your IP change.</string>
+    <string name="pool_help">How many servers the VPN can use at once. More options use more memory.</string>
+    <string name="ready_help">How many working connections to keep ready for quick failover. Higher values use more data.</string>
+    <string name="interval_help">How often the VPN compares active routes. Longer intervals save battery. Zero uses the strategy interval.</string>
+    <string name="tolerance_help">How much faster another server must be to replace a working one. Zero uses the strategy threshold.</string>
+    <string name="max_rtt_help">Slower servers are used as a last resort. Zero removes the limit.</string>
+    <string name="update_ready_hint">Update downloaded and verified. Tap to install.</string>
+    <string name="update_ready_title">Install ALink VPN %1$s</string>
+</resources>

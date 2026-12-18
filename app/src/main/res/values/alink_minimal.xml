@@ -15,7 +15,7 @@
     <string name="alink_disconnect">Disconnect</string>
     <string name="alink_mode_value">Route · %1$s</string>
     <string name="alink_auto_route">Automatic</string>
-    <string name="alink_auto_description">Compare response times and switch if a server fails.</string>
+    <string name="alink_auto_description">Choose a server from all groups.</string>
     <string name="alink_choose_server">Choose a server</string>
     <string name="alink_route_count">SERVERS · %1$d</string>
     <string name="alink_routes_empty">Add a subscription or a server link to connect.</string>

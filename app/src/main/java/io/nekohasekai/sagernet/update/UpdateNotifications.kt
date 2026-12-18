@@ -52,12 +52,16 @@ object UpdateNotifications {
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
     )
 
-    fun available(context: Context, offer: UpdateChecker.Offer) {
+    fun available(context: Context, offer: UpdateChecker.Offer, ready: Boolean) {
         val builder = builder(context)
             .setSmallIcon(R.drawable.ic_baseline_update_24)
             .setContentTitle(context.getString(R.string.update_notification_available, offer.versionName))
-            .setContentText(context.getString(R.string.update_notification_available_text))
+            .setContentText(context.getString(if (ready) R.string.update_ready_hint else R.string.update_notification_available_text))
             .setAutoCancel(true)
+        if (ready) builder.setContentIntent(PendingIntent.getActivity(
+            context, 1, UpdateActivity.readyIntent(context, offer.versionCode).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        ))
         if (offer.versionCode > 0) {
             builder.addAction(
                 0, context.getString(R.string.update_action_skip),

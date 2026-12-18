@@ -28,6 +28,9 @@ class AutoSelector : Outbound("autoselector") {
     /** Case-insensitive regex over the member display name, empty = all. */
     @JvmField var nameFilter: String = ""
 
+    /** null means unrestricted. An empty set must never fall back to another category. */
+    @JvmField var allowedMembers: Set<Long>? = null
+
     @JvmField var protocolFilter: String = ""
 
     /** Comma-separated ISO codes matched against the members' test_country, empty = all. */
@@ -154,6 +157,9 @@ class AutoSelector : Outbound("autoselector") {
             gids = if (gid >= 0) arrayListOf(gid) else ArrayList()
         }
         if (obj.contains("name_filter")) nameFilter = obj.string("name_filter")
+        allowedMembers = if (obj.contains("alink_members")) {
+            obj.array("alink_members").mapTo(linkedSetOf()) { JsonValues.toInteger(it) }
+        } else null
         protocolFilter = obj.string("protocol_filter")
         if (obj.contains("country_filter")) countryFilter = obj.string("country_filter")
         if (obj.contains("build_limit")) buildLimit = intOr(obj["build_limit"], DEFAULT_BUILD_LIMIT)
@@ -193,6 +199,7 @@ class AutoSelector : Outbound("autoselector") {
         obj["gids"] = idArray(gids)
         obj["name_filter"] = nameFilter
         obj["country_filter"] = countryFilter
+        allowedMembers?.let { obj["alink_members"] = idArray(it.toList()) }
         if (protocolFilter.isNotEmpty()) obj["protocol_filter"] = protocolFilter
         obj["build_limit"] = buildLimit
         obj["test_url"] = testURL

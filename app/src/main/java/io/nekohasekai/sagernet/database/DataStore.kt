@@ -42,6 +42,9 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var selectedProxy by configurationStore.long(Key.PROFILE_ID)
     var alinkIntroDone by configurationStore.boolean("alink_intro_done")
     var alinkFavoriteIds by configurationStore.stringList("alink_favorite_ids")
+    var alinkServerGroup by configurationStore.string("alink_server_group")
+    var alinkGroupOverrides by configurationStore.stringList("alink_group_overrides")
+    var alinkProbeSeconds by configurationStore.int("alink_probe_seconds") { 10 }
     var alinkAutoPolicy by configurationStore.string("alink_auto_policy")
     var alinkAutoPassive by configurationStore.boolean("alink_auto_passive") { true }
     var alinkAutoBalance by configurationStore.string("alink_auto_balance")
@@ -51,15 +54,11 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var alinkAutoTolerance by configurationStore.int("alink_auto_tolerance")
     var alinkAutoMaxRtt by configurationStore.int("alink_auto_max_rtt")
     var alinkAutoInterrupt by configurationStore.boolean("alink_auto_interrupt") { true }
-    var alinkAutoTestUrl by configurationStore.string("alink_auto_test_url")
-    var alinkAutoConnectivityUrl by configurationStore.string("alink_auto_connectivity_url")
-    var alinkAutoNameFilter by configurationStore.string("alink_auto_name_filter")
-    var alinkAutoProtocolFilter by configurationStore.string("alink_auto_protocol_filter")
     var alinkAutoPreferredGroup by configurationStore.long("alink_auto_preferred_group")
     var alinkRecover by configurationStore.boolean("alink_recover") { true }
     var alinkIpv6 by configurationStore.boolean("alink_ipv6") { true }
     var alinkRemoteDns by configurationStore.string("alink_remote_dns")
-    var alinkUpdatePrefetch by configurationStore.boolean("alink_update_prefetch")
+    var alinkUpdatePrefetch by configurationStore.boolean("alink_update_prefetch") { true }
     var alinkSelector by configurationStore.long("alink_selector")
     var alinkTrafficMode by configurationStore.string("alink_traffic_mode") { "FULL" }
     var alinkSmartOverrides by configurationStore.stringList("alink_smart_overrides")

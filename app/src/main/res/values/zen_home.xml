@@ -2,7 +2,6 @@
     <string name="zen_stage_home">Home</string>
     <string name="zen_stage_servers">Servers</string>
     <string name="zen_stage_profiles">Profiles</string>
-    <string name="zen_stage_menu">Menu</string>
     <string name="zen_stage_session">Current session</string>
     <string name="zen_home_kbit">kbps</string>
     <string name="zen_home_no_session">No session data yet</string>

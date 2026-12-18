@@ -188,6 +188,7 @@ internal class ZenSurface(private val context: Context) {
         selected: Boolean? = null,
         enabled: Boolean = true,
         toggle: Boolean? = null,
+        expanded: Boolean = false,
         highlighted: Boolean = false,
         accent: Int = if (selected == true) ZenPalette.accent else ZenPalette.secondary,
         click: (() -> Unit)? = null,
@@ -208,7 +209,9 @@ internal class ZenSurface(private val context: Context) {
         when {
             toggle != null -> addView(choice(toggle, isSwitch = true), LinearLayout.LayoutParams(dp(38), dp(21)))
             selected != null -> addView(choice(selected, isSwitch = false), LinearLayout.LayoutParams(dp(20), dp(20)))
-            click != null -> addView(icon(AlinkIcon.CHEVRON), LinearLayout.LayoutParams(dp(17), dp(17)))
+            click != null -> addView(icon(AlinkIcon.CHEVRON).apply {
+                if (expanded) rotation = 90f
+            }, LinearLayout.LayoutParams(dp(17), dp(17)))
         }
         isEnabled = enabled
         if (!enabled) alpha = .7f

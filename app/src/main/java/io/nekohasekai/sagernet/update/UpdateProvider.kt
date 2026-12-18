@@ -20,14 +20,16 @@ internal class SignedManifestProvider(
 ) : UpdateProvider {
     private val endpoint = secureUrl(url)
 
-    override fun latest(client: OkHttpClient): JSONObject {
+    override fun latest(client: OkHttpClient): JSONObject = verify(document(client), publicKey)
+
+    fun document(client: OkHttpClient): String {
         val request = Request.Builder().url(endpoint).header("Accept", "application/json").build()
         client.newCall(request).execute().use { response ->
             require(response.isSuccessful) { "HTTPS ${response.code}" }
             val body = requireNotNull(response.body)
             val source = body.source()
             require(!source.request(MAX_BYTES + 1)) { "Update manifest is too large" }
-            return verify(source.readUtf8(), publicKey)
+            return source.readUtf8()
         }
     }
 

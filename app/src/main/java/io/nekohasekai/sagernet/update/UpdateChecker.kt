@@ -32,6 +32,7 @@ object UpdateChecker {
         val expected: ManifestAsset?,
         val browserReason: String?,
         val notes: String,
+        internal val signedDocument: String = "",
     ) {
         val installable get() = apk != null && expected != null && browserReason == null
     }
@@ -56,18 +57,24 @@ object UpdateChecker {
 
     internal fun releaseAssetUrl(version: String, name: String) = "$RELEASES_PAGE/download/v$version/$name"
 
-    fun check(context: Context, withNotes: Boolean = false): Result {
+    internal fun endpoint(): String {
         val configured = DataStore.alinkUpdateUrl.ifBlank { BuildConfig.ALINK_UPDATE_URL }
-        return checkEndpoint(context, manifestEndpoint(configured), withNotes)
+        return manifestEndpoint(configured)
     }
 
+    fun check(context: Context, withNotes: Boolean = false): Result =
+        checkEndpoint(context, endpoint(), withNotes, null)
+
+    internal fun cached(context: Context, document: String) = checkEndpoint(context, endpoint(), true, document)
+
     @Suppress("DEPRECATION")
-    private fun checkEndpoint(context: Context, endpoint: String, withNotes: Boolean): Result {
+    private fun checkEndpoint(context: Context, endpoint: String, withNotes: Boolean, cached: String?): Result {
         val key = BuildConfig.ALINK_MANIFEST_PUBLIC_KEY
         if (key.isBlank()) return Result.Failed(context.getString(R.string.alink_channel_missing))
         return try {
             val builtInChannel = endpoint == RELEASE_MANIFEST_URL
-            val manifest = SignedManifestProvider(endpoint, key).latest(httpClient())
+            val document = cached ?: SignedManifestProvider(endpoint, key).document(httpClient())
+            val manifest = SignedManifestProvider.verify(document, key)
             require(manifest.getInt("schema") == 1 && manifest.getString("packageName") == context.packageName)
             val code = manifest.getLong("versionCode")
             val installed = PackageInfoCompat.getLongVersionCode(context.packageManager.getPackageInfo(context.packageName, 0))
@@ -93,7 +100,7 @@ object UpdateChecker {
             Result.Available(Offer(
                 Release(if (builtInChannel) "$RELEASES_PAGE/tag/v$version" else endpoint, false), version, code, abi,
                 Asset(name, size, url.toString()), ManifestAsset(name, size, hash), null,
-                if (withNotes) manifest.getString("changelog") else "",
+                if (withNotes) manifest.optString("changelog") else "", document,
             ))
         } catch (_: Exception) {
             Result.Failed(context.getString(R.string.alink_update_check_failed))

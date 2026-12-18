@@ -1,5 +1,17 @@
 # Изменения
 
+## 0.10.19
+
+- На главной видны название подключения и протокол. График сеанса расположен выше трафика.
+- На экране серверов можно свернуть каждую группу, увидеть результаты последней проверки и ограничить автовыбор одной группой. Проверки на экране запускаются вручную или по таймеру.
+- В нижней панели открываются настройки. Упрощены автовыбор и режим эксперта.
+- После установки этой версии следующие обновления по умолчанию загружаются в фоне, в том числе по мобильной сети. Установку подтверждает пользователь.
+
+- Home shows the active connection and protocol with the chart above the traffic summary.
+- Collapse server groups, see the last results, restrict automatic selection to a group and choose manual or periodic checks.
+- Settings now opens directly from the bottom bar. Automatic selection and expert controls include explanations.
+- Future updates download in the background by default, including on mobile data. Installation still requires confirmation.
+
 ## 0.10.18
 
 - ALink VPN импортирует защищённые профили MASQUE CONNECT-IP из подписок, включая «MASQUE — РФ» в BAZA.

@@ -59,12 +59,12 @@
     <string name="liquid_auto_fast">Низкая задержка</string>
     <string name="liquid_auto_economy">Меньше проверок</string>
     <string name="liquid_auto_policy_detail">Сравнение каждые %1$d с · порог %2$d мс</string>
-    <string name="liquid_auto_threshold_hint">Пока текущее подключение работает, в пределах одного приоритета переключение происходит только при улучшении задержки на величину порога.</string>
+    <string name="liquid_auto_threshold_hint">Стратегия задаёт частоту проверок и порог переключения. Нажмите на неё, чтобы сбросить обе ручные настройки. Эти правила действуют при автовыборе.</string>
     <string name="liquid_auto_passive">Учитывать сбои трафика</string>
-    <string name="liquid_auto_passive_hint">Учитывать ошибки реальных соединений вместе с результатами проверок.</string>
+    <string name="liquid_auto_passive_hint">Если приложения часто теряют связь через сервер, VPN учитывает эти сбои при выборе, даже когда проверка задержки проходит.</string>
     <string name="liquid_auto_priority">Приоритетная подписка</string>
     <string name="liquid_auto_no_priority">Без приоритета</string>
-    <string name="liquid_auto_priority_hint">Рабочие подключения этой подписки проверяются с приоритетом. При включённом восстановлении другие подписки могут служить резервом.</string>
+    <string name="liquid_auto_priority_hint">VPN сначала выбирает работающий сервер этой подписки в выбранной группе. Если он недоступен, подойдёт другая подписка.</string>
     <string name="alink_journal">Журнал</string>
     <string name="alink_journal_hint">Соединения, DNS и события VPN в реальном времени</string>
     <string name="alink_journal_scope">Трафик, который видит ALink. Приложения вне туннеля и зашифрованные запросы браузеров могут быть скрыты. История ограничена локальным буфером.</string>

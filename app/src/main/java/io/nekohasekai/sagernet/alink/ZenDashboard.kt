@@ -40,6 +40,7 @@ internal data class LinkDashboardState(
     val actionEnabled: Boolean,
     val automaticServer: Boolean,
     val protocol: String?,
+    val serverName: String?,
     val traffic: AlinkTrafficPlan,
     val appIcons: List<ZenRoutingIcon>,
     val animateActive: Boolean,
@@ -139,6 +140,17 @@ internal class ZenDashboard(
                 add(navigableRow(routingTitle, routingSummary, AlinkIcon.TUNE, routing))
             }, 12)
             body.add(cardContainer().apply {
+                add(heading(R.string.zen_home_session_stats, AlinkIcon.SIGNAL))
+                add(rule(), 8, 1)
+                add(noSession, 10)
+                add(chartContainer, 10)
+                add(navigableRow(text(context.getString(R.string.zen_home_local_ip), 14, strong = true),
+                    localIp, AlinkIcon.SMARTPHONE))
+                add(rule(), height = 1)
+                add(navigableRow(text(context.getString(R.string.zen_home_exit), 14, strong = true),
+                    exits, AlinkIcon.SHIELD))
+            }, 12)
+            body.add(cardContainer().apply {
                 add(heading(R.string.zen_home_traffic, AlinkIcon.SIGNAL, analytics))
                 add(rule(), 8, 1)
                 add(paired(
@@ -150,17 +162,6 @@ internal class ZenDashboard(
                     metric(R.string.zen_home_session, AlinkIcon.CLOCK, duration),
                 ), 9)
                 add(rateMetrics, 9)
-            }, 12)
-            body.add(cardContainer().apply {
-                add(heading(R.string.zen_home_session_stats, AlinkIcon.SIGNAL))
-                add(rule(), 8, 1)
-                add(noSession, 10)
-                add(chartContainer, 10)
-                add(navigableRow(text(context.getString(R.string.zen_home_local_ip), 14, strong = true),
-                    localIp, AlinkIcon.SMARTPHONE))
-                add(rule(), height = 1)
-                add(navigableRow(text(context.getString(R.string.zen_home_exit), 14, strong = true),
-                    exits, AlinkIcon.SHIELD))
             }, 12)
         }
     }
@@ -208,7 +209,9 @@ internal class ZenDashboard(
 
         val serverMode = context.getString(if (model.automaticServer) R.string.zen_home_auto else R.string.zen_home_manual)
         serverTitle.change(context.getString(R.string.zen_home_server_mode, serverMode))
-        protocolLabel.change(context.getString(R.string.zen_home_protocol, model.protocol ?: emptyValue))
+        protocolLabel.change(listOfNotNull(
+            model.serverName, context.getString(R.string.zen_home_protocol, model.protocol ?: emptyValue),
+        ).joinToString("\n"))
         if (current?.traffic != model.traffic || current.appIcons != model.appIcons) {
             renderRouting(model.traffic, model.appIcons)
         }

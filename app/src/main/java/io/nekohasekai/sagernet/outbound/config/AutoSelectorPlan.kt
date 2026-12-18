@@ -25,6 +25,7 @@ enum class AutoSelectorSkip(@JvmField val reason: String) {
     /** Android only: a stored type this build cannot generate. */
     Unsupported("type this build cannot use"),
     ProtocolFilter("different protocol"),
+    Category("outside selected server group"),
 }
 
 /** One profile of a tracked group as the plan reads it: the parsed outbound and the stored test columns. */
@@ -422,7 +423,8 @@ class AutoSelectorPlanner @JvmOverloads constructor(
             if (member.id == selectorId) continue
             val group = tracked.groupOf[member.id] ?: continue
             if (plan != null) plan.membersInGroup++
-            val skip = if (selector.protocolFilter.isNotEmpty() && member.outbound != null &&
+            val skip = if (selector.allowedMembers?.contains(member.id) == false) AutoSelectorSkip.Category
+            else if (selector.protocolFilter.isNotEmpty() && member.outbound != null &&
                 member.outbound.type != selector.protocolFilter) AutoSelectorSkip.ProtocolFilter
             else eligibilityOf(member, filters)
             if (skip != null) {

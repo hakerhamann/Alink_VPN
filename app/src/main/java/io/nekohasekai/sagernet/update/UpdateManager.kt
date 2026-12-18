@@ -65,15 +65,16 @@ object UpdateManager {
     /** Main-process start: leftovers of a finished or interrupted update. */
     fun onAppStart(context: Context) {
         scope.launch { updateDir(context).deleteRecursively() }
-        if (BuildConfig.IN_APP_UPDATER) UpdateScheduler.schedule(keepExisting = true)
+        if (BuildConfig.IN_APP_UPDATER) UpdateScheduler.schedule()
     }
 
     @Synchronized
-    fun check() {
+    fun check(readyCode: Long = 0) {
         if (_state.value.busy) return
         _state.value = State.Checking
         job = scope.launch {
-            val result = UpdateChecker.check(app, withNotes = true)
+            val cached = if (readyCode > 0) UpdateDownload.ready(app)?.takeIf { it.versionCode == readyCode } else null
+            val result = cached?.let { UpdateChecker.Result.Available(it) } ?: UpdateChecker.check(app, withNotes = true)
             ensureActive()
             _state.value = when (result) {
                 is UpdateChecker.Result.UpToDate -> State.UpToDate

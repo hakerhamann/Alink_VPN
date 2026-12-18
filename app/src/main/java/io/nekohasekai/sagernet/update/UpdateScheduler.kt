@@ -1,7 +1,6 @@
 package io.nekohasekai.sagernet.update
 
 import android.content.Context
-import android.net.ConnectivityManager
 import androidx.work.Constraints
 import androidx.work.Data
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -26,26 +25,26 @@ import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
-/** The Android-only daily update check (updateCheckAuto): a notification when a newer release exists. */
+/** The Android-only background update check (updateCheckAuto): a notification when a newer release exists. */
 object UpdateScheduler {
 
     private const val WORK_NAME = "UpdateCheck"
 
     /**
-     * (Re)schedules or cancels the daily check; [keepExisting] (app start) leaves a scheduled check alone. [enabled]
+     * Update the existing schedule in place so upgrades adopt the new interval. [enabled]
      * overrides updateCheckAuto from a change listener, which runs before the new value is stored.
      */
-    fun schedule(keepExisting: Boolean = false, enabled: Boolean? = null, restart: Boolean = false) {
+    fun schedule(enabled: Boolean? = null, restart: Boolean = false) {
         runOnDefaultDispatcher {
             val workManager = RemoteWorkManager.getInstance(app)
             try {
                 if (!BuildConfig.IN_APP_UPDATER || !(enabled ?: DataStore.updateCheckAuto)) {
+                    UpdateNotifications.cancelAvailable(app)
                     workManager.cancelUniqueWork(WORK_NAME).await()
                     return@runOnDefaultDispatcher
                 }
-                val network = if (DataStore.alinkUpdatePrefetch) NetworkType.UNMETERED else NetworkType.CONNECTED
-                val request = PeriodicWorkRequest.Builder(CheckTask::class.java, 1, TimeUnit.DAYS)
-                    .setConstraints(Constraints.Builder().setRequiredNetworkType(network).build())
+                val request = PeriodicWorkRequest.Builder(CheckTask::class.java, 6, TimeUnit.HOURS)
+                    .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                     .setInputData(
                         // Runs in the :bg process like the other workers.
                         Data.Builder()
@@ -56,7 +55,6 @@ object UpdateScheduler {
                     .build()
                 val policy = when {
                     restart -> ExistingPeriodicWorkPolicy.CANCEL_AND_REENQUEUE
-                    keepExisting -> ExistingPeriodicWorkPolicy.KEEP
                     else -> ExistingPeriodicWorkPolicy.UPDATE
                 }
                 workManager.enqueueUniquePeriodicWork(WORK_NAME, policy, request).await()
@@ -80,22 +78,29 @@ object UpdateScheduler {
         override suspend fun doRemoteWork(): Result {
             if (!BuildConfig.IN_APP_UPDATER || !DataStore.updateCheckAuto) return Result.success()
             val result = withContext(Dispatchers.IO) { UpdateChecker.check(applicationContext) }
+            if (result is UpdateChecker.Result.UpToDate) {
+                UpdateNotifications.cancelAvailable(applicationContext)
+                withContext(Dispatchers.IO) { UpdateDownload.clearReady(applicationContext) }
+            }
             if (result is UpdateChecker.Result.Available) {
                 val offer = result.offer
                 if (!DataStore.updateCheckAuto || offer.versionCode == DataStore.updateSkippedVersionCode) {
                     return Result.success()
                 }
-                val connectivity = applicationContext.getSystemService(ConnectivityManager::class.java)
-                if (DataStore.alinkUpdatePrefetch && offer.installable && connectivity?.isActiveNetworkMetered == false) {
+                var ready = false
+                if (DataStore.alinkUpdatePrefetch && offer.installable) {
                     try {
                         withContext(Dispatchers.IO) { UpdateDownload.prepare(applicationContext, offer) }
+                        ready = true
                     } catch (e: CancellationException) {
                         throw e
                     } catch (_: Exception) {
-                        // A manual attempt remains available after storage, network, or verification errors.
+                        if (runAttemptCount < 2) return Result.retry()
                     }
                 }
-                if (DataStore.updateCheckAuto) UpdateNotifications.available(applicationContext, offer)
+                if (DataStore.updateCheckAuto && offer.versionCode != DataStore.updateSkippedVersionCode) {
+                    UpdateNotifications.available(applicationContext, offer, ready)
+                }
             }
             return Result.success()
         }

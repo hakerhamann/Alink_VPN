@@ -4,6 +4,7 @@ import android.app.Application
 import go.Seq
 import io.nekohasekai.sagernet.BuildConfig
 import io.nekohasekai.sagernet.bg.test.TestEngine
+import io.nekohasekai.sagernet.ktx.runOnIoDispatcher
 import io.nekohasekai.sagernet.outbound.json.JsonInput
 import io.throneproj.mobile.Instance
 import io.throneproj.mobile.LogSink
@@ -48,12 +49,11 @@ object CoreRuntime {
      * the sink still applies the running config's `log.level` (unset = trace, like sing-box).
      */
     @Volatile
-    private var logLevel = Mobile.LogLevelTrace
+    private var logLevel: Int? = null
 
     fun setup(app: Application) {
         Seq.setContext(app)
         CoreLog.newSession()
-        logLevel = CoreLog.logLevel?.let(::levelOf) ?: Mobile.LogLevelWarn
         Mobile.setup(SetupOptions().apply {
             basePath = app.filesDir.absolutePath
             workingPath = File(app.filesDir, WORKING_DIR).absolutePath
@@ -61,8 +61,17 @@ object CoreRuntime {
             logMaxLines = LOG_QUEUE_LINES
             debug = BuildConfig.DEBUG
         })
-        CoreLog.write("[Info] core: sing-box ${Mobile.version()}, xray ${Mobile.xrayVersion()}, ${Mobile.goVersion()}")
         Mobile.setLogSink(CoreLogSink)
+        // The first settings read opens SQLCipher. Room must be able to bind its service
+        // while this process warms up, including when a server check starts immediately.
+        runOnIoDispatcher {
+            CoreLog.refreshSettings()
+            val initial = CoreLog.logLevel?.let(::levelOf) ?: Mobile.LogLevelWarn
+            synchronized(this@CoreRuntime) {
+                if (logLevel == null) logLevel = initial
+            }
+            CoreLog.write("[Info] core: sing-box ${Mobile.version()}, xray ${Mobile.xrayVersion()}, ${Mobile.goVersion()}")
+        }
     }
 
     /**
@@ -71,7 +80,8 @@ object CoreRuntime {
      */
     fun applyLogLevel(coreConfig: String) {
         CoreLog.refreshSettings()
-        logLevel = levelOf(topLevelObject(coreConfig, "log")?.let { JsonInput.parseObject(it).string("level") } ?: "")
+        val configured = levelOf(topLevelObject(coreConfig, "log")?.let { JsonInput.parseObject(it).string("level") } ?: "")
+        synchronized(this) { logLevel = configured }
     }
 
     /** The text of the object under top-level [key] of the JSON object [json]; null when there is no such object. */
@@ -118,7 +128,7 @@ object CoreRuntime {
 
     private object CoreLogSink : LogSink {
         override fun write(level: Int, message: String) {
-            if (level > logLevel) return
+            if (level > (logLevel ?: return)) return
             CoreLog.write("[${levelName(level)}] $message")
         }
 

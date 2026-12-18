@@ -146,7 +146,8 @@ object CoreLog {
 
     /** A new :bg process: the previous session moves to core.log.prev, so a crashed service's log survives. */
     fun newSession() {
-        refreshSettings()
+        // Suppress writes until the asynchronous settings read confirms the user's level.
+        synchronized(this) { if (cachedLevel == null) cachedLevel = "panic" }
         synchronized(lock) {
             runCatching {
                 val channel = stream().channel

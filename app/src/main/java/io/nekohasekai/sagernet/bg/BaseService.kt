@@ -142,7 +142,11 @@ class BaseService {
         fun changeState(s: State, msg: String? = null) {
             if (state == s && msg == null) return
             if (s == State.Connected && state != State.Connected) {
-                DataStore.alinkConnectedSince = android.os.SystemClock.elapsedRealtime()
+                val now = android.os.SystemClock.elapsedRealtime()
+                proxy?.looper?.usage?.connected(now)
+                DataStore.alinkConnectedSince = now
+            } else if (state == State.Connected && s != State.Connected) {
+                proxy?.looper?.usage?.stop(android.os.SystemClock.elapsedRealtime())
             }
             state = s
             DataStore.serviceState = s
@@ -287,6 +291,8 @@ class BaseService {
         override fun autoSelectorSelect(memberProfileId: Long) = AutoSelectorRuntime.select(memberProfileId)
 
         override fun liveStats(session: Long, afterSerial: Long): LiveStatsBatch = LiveStatsRecorder.batch(session, afterSerial)
+
+        override fun protocolUsage(): String = UsageHistory.snapshot()
 
         override fun vpnAuthState(): String = VpnAuthRuntime.stateJson()
 

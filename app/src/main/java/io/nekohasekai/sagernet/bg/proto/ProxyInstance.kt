@@ -64,10 +64,10 @@ class ProxyInstance(profile: ProxyEntity, var service: BaseService.Interface? = 
 
     override fun launch() {
         super.launch() // start box
+        looper = service?.let { TrafficLooper(it.data, CoroutineScope(Dispatchers.Default)) }
         AutoSelectorRuntime.onStarted(this)
         VpnAuthRuntime.onStarted(this)
         // Set before launch returns, on the thread close runs on: a close right after the start always finds it.
-        looper = service?.let { TrafficLooper(it.data, CoroutineScope(Dispatchers.Default)) }
         looper?.start()
     }
 

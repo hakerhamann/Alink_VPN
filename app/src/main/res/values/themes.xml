@@ -175,6 +175,17 @@
         <item name="shapeAppearanceOverlay">@style/ShapeAppearanceOverlay.SagerNet.Pill</item>
     </style>
 
+    <style name="Widget.Alink.UpdateAction" parent="Widget.SagerNet.Button.TextButton.Dialog">
+        <item name="android:layout_margin">0dp</item>
+        <item name="android:layout_marginStart">0dp</item>
+        <item name="android:layout_marginEnd">0dp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:paddingHorizontal">14dp</item>
+        <item name="android:paddingVertical">10dp</item>
+        <item name="android:singleLine">false</item>
+    </style>
+
     <style name="Widget.SagerNet.Button.TextButton.Dialog.Flush">
         <item name="android:layout_marginStart">0dp</item>
         <item name="android:layout_marginLeft">0dp</item>

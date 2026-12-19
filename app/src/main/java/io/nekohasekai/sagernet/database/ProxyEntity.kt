@@ -300,8 +300,14 @@ data class ProxyEntity(
         }
     }
 
+    data class ProtocolTraffic(val type: String, val rx: Long, val tx: Long)
+
     @androidx.room.Dao
     interface Dao {
+        @Query("SELECT type, SUM(traffic_dl) AS rx, SUM(traffic_up) AS tx FROM profiles " +
+            "WHERE type NOT IN ('autoselector', 'direct', 'block') AND (traffic_dl > 0 OR traffic_up > 0) GROUP BY type")
+        fun trafficByProtocol(): List<ProtocolTraffic>
+
 
         @Query("SELECT * FROM `profiles`")
         fun getAll(): List<ProxyEntity>

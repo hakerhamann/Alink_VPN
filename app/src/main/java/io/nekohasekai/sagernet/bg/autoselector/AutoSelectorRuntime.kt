@@ -534,6 +534,7 @@ object AutoSelectorRuntime {
         synchronized(lock) {
             if (this.run !== run) return
             run.sample = sample
+            run.proxy.looper?.usage?.select(sample.selectedTag, android.os.SystemClock.elapsedRealtime())
             // "untested" has not failed, only not been reached; "suspect" passes the probes a re-rank would repeat.
             val usable = sample.members.count { it.isUsable || it.state == AutoSelectorStatus.STATE_UNTESTED || it.isSuspect }
             // A suspended core (dropped Wi-Fi) must never count as an exhausted pool, nor one paused for device idle.

@@ -7,7 +7,7 @@
     android:paddingLeft="24dp"
     android:paddingTop="20dp"
     android:paddingRight="24dp"
-    android:paddingBottom="8dp">
+    android:paddingBottom="20dp">
 
     <TextView
         android:id="@+id/title"
@@ -53,32 +53,31 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:gravity="center_vertical"
+        android:layout_marginTop="16dp"
+        android:divider="@drawable/zen_action_gap"
+        android:showDividers="middle"
+        android:gravity="center_horizontal"
         android:orientation="vertical">
 
         <Button
             android:id="@+id/neutral"
-            style="@style/Widget.SagerNet.Button.TextButton.Dialog.Flush"
+            style="@style/Widget.Alink.UpdateAction"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:textColor="?attr/colorPrimary"
             android:visibility="gone" />
 
         <Button
             android:id="@+id/negative"
-            style="@style/Widget.SagerNet.Button.TextButton.Dialog"
+            style="@style/Widget.Alink.UpdateAction"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:textColor="?attr/colorPrimary"
             android:visibility="gone" />
 
         <Button
             android:id="@+id/positive"
-            style="@style/Widget.SagerNet.Button.TextButton.Dialog"
+            style="@style/Widget.Alink.UpdateAction"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:textColor="?attr/colorPrimary"
             android:visibility="gone" />
 
     </LinearLayout>

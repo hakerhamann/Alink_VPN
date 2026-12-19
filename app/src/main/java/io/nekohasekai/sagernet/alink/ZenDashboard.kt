@@ -41,6 +41,7 @@ internal data class LinkDashboardState(
     val automaticServer: Boolean,
     val protocol: String?,
     val serverName: String?,
+    val serverGroup: String?,
     val traffic: AlinkTrafficPlan,
     val appIcons: List<ZenRoutingIcon>,
     val animateActive: Boolean,
@@ -211,6 +212,7 @@ internal class ZenDashboard(
         serverTitle.change(context.getString(R.string.zen_home_server_mode, serverMode))
         protocolLabel.change(listOfNotNull(
             model.serverName, context.getString(R.string.zen_home_protocol, model.protocol ?: emptyValue),
+            model.serverGroup?.let { context.getString(R.string.zen_active_group, it) },
         ).joinToString("\n"))
         if (current?.traffic != model.traffic || current.appIcons != model.appIcons) {
             renderRouting(model.traffic, model.appIcons)

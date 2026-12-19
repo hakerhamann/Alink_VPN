@@ -4,6 +4,9 @@ import io.nekohasekai.sagernet.aidl.SpeedDisplayData
 import io.nekohasekai.sagernet.aidl.TrafficData
 import io.nekohasekai.sagernet.aidl.TrafficDataBatch
 import io.nekohasekai.sagernet.appwidget.Widgets
+import android.os.SystemClock
+import io.nekohasekai.sagernet.bg.ProtocolSession
+import io.nekohasekai.sagernet.bg.UsageHistory
 import io.nekohasekai.sagernet.bg.BaseService
 import io.nekohasekai.sagernet.bg.LiveStatsRecorder
 import io.nekohasekai.sagernet.bg.SagerConnection
@@ -32,6 +35,10 @@ class TrafficLooper(val data: BaseService.Data, private val sc: CoroutineScope) 
         var credited = false
     }
 
+    internal val usage = ProtocolSession(
+        data.proxy?.trafficMap.orEmpty().mapValues { (_, entries) -> entries.last().type },
+        UsageHistory.totals,
+    )
     private var job: Job? = null
     private val stateMutex = Mutex()
     private var trafficUpdater: TrafficUpdater? = null
@@ -62,6 +69,7 @@ class TrafficLooper(val data: BaseService.Data, private val sc: CoroutineScope) 
     }
 
     suspend fun stop() {
+        usage.stop(SystemClock.elapsedRealtime())
         ProfileManager.removeCreditListener(credits)
         job?.cancelAndJoin()
         job = null
@@ -73,6 +81,7 @@ class TrafficLooper(val data: BaseService.Data, private val sc: CoroutineScope) 
             } catch (e: Throwable) {
                 Logs.w(e)
             }
+            UsageHistory.checkpoint(force = true)
             val traffic = ArrayList<TrafficData>()
             SagerDatabase.instance.runInTransaction {
                 for (item in profiles.values) {
@@ -168,6 +177,7 @@ class TrafficLooper(val data: BaseService.Data, private val sc: CoroutineScope) 
         if (!proxy.isInitialized()) return false
         val updater = ensureUpdater(proxy)
         updater.updateAll()
+        usage.tick(SystemClock.elapsedRealtime())
         for (item in profiles.values) {
             item.changed = item.credited
             item.credited = false
@@ -175,6 +185,7 @@ class TrafficLooper(val data: BaseService.Data, private val sc: CoroutineScope) 
         for ((tag, items) in tagProfiles) {
             val stat = updater.stats[tag] ?: continue
             if (stat.rx == 0L && stat.tx == 0L) continue
+            usage.traffic(tag, stat.rx, stat.tx)
             sessionRx += stat.rx
             sessionTx += stat.tx
             for (item in items) {
@@ -250,6 +261,7 @@ class TrafficLooper(val data: BaseService.Data, private val sc: CoroutineScope) 
             }
             currentCoroutineContext().ensureActive()
 
+            UsageHistory.checkpoint()
             data.notification?.apply {
                 if (listenPostSpeed) postNotificationSpeedUpdate(snapshot.speed)
             }

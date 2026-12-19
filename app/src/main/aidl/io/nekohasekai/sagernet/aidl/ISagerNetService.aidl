@@ -34,4 +34,5 @@ interface ISagerNetService {
   String vpnAuthState();
   String submitVpnChallenge(String tag, String id, String answerJson);
   String cancelVpnChallenge(String tag, String id);
+  String protocolUsage();
 }

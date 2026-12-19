@@ -1,5 +1,5 @@
 <resources>
-    <string name="server_main">Основные</string>
+    <string name="server_main">Универсальные</string>
     <string name="server_youtube">YouTube без рекламы</string>
     <string name="server_reserve">Резервные · CDN</string>
     <string name="server_direct">Прямые</string>

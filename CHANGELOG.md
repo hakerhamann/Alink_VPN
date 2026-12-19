@@ -1,5 +1,15 @@
 # Изменения
 
+## 0.10.21
+
+- Группы серверов открываются во время проверки задержки. Группа «Основные» теперь называется «Универсальные». Главная показывает группу выбранного сервера.
+- В статистике появились общий трафик, загрузка, отдача и время подключения по протоколам. Время считается с этой версии.
+- Исправлено расположение кнопок загрузки и добавлен журнал обновлений с датами и описаниями.
+
+- Expand server groups during latency checks. Main is now Universal. Home shows the selected server group.
+- Lifetime statistics include total, received and sent traffic by protocol. Connection time tracking starts with this version.
+- Aligned download buttons and added a dated release history.
+
 ## 0.10.20
 
 - Уменьшен размер APK. На первом запуске один экран ведёт сразу к добавлению подписки.

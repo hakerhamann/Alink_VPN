@@ -1,0 +1,24 @@
+<resources>
+    <string name="zen_active_group">Group · %1$s</string>
+    <string name="usage_all">All time</string>
+    <string name="usage_protocols">By protocol</string>
+    <string name="usage_time">Connected time</string>
+    <string name="usage_total">Total traffic</string>
+    <string name="usage_missing">No connection data yet</string>
+    <string name="usage_wait">Loading statistics…</string>
+    <string name="usage_auto">Automatic · unspecified</string>
+    <string name="usage_note">Includes saved profile counters. Connection time is tracked for the selected protocol since 0.10.21. With load balancing, traffic is counted for each protocol separately.</string>
+    <string name="updates_log">Update history</string>
+    <string name="updates_installed">Installed · %1$s</string>
+    <string name="updates_published">Released · %1$s</string>
+    <string name="updates_v21">Open groups during server tests and see the current group on Home. Added protocol statistics and update history. Fixed installer button spacing.</string>
+    <string name="updates_v20">Smaller APK, a single welcome screen and an improved subscription card with custom names, usage, expiry and one-tap refresh.</string>
+    <string name="updates_v19">Grouped servers with independent automatic selection, adjustable test intervals, background updates and a Settings tab.</string>
+    <string name="updates_v18">Added authenticated MASQUE CONNECT-IP profiles in subscriptions.</string>
+    <string name="updates_v17">Improved ad filter compatibility with YouTube playback and Shorts.</string>
+    <string name="updates_v16">Added per-site routing in browsers, live server switching, balancing and an ad domain filter.</string>
+    <string name="updates_v15">Updated icons and settings. Added Telegram support and browser routing options.</string>
+    <string name="updates_v14">Moved statistics, logs and support to Settings. Simplified Home, subscriptions and server checks.</string>
+    <string name="updates_v13">Fixed update button contrast on light backgrounds.</string>
+    <string name="updates_v12">Updates via GitHub Releases without a token or manual URL. Custom addresses are retained.</string>
+</resources>

@@ -1,5 +1,5 @@
 <resources>
-    <string name="server_main">Main</string>
+    <string name="server_main">Universal</string>
     <string name="server_youtube">Ad-free YouTube</string>
     <string name="server_reserve">Backup · CDN</string>
     <string name="server_direct">Direct</string>

@@ -191,6 +191,7 @@ internal class ZenSurface(private val context: Context) {
         expanded: Boolean = false,
         highlighted: Boolean = false,
         accent: Int = if (selected == true) ZenPalette.accent else ZenPalette.secondary,
+        bindSubtitle: ((TextView) -> Unit)? = null,
         click: (() -> Unit)? = null,
     ) = row().apply {
         minimumHeight = dp(54)
@@ -204,7 +205,9 @@ internal class ZenSurface(private val context: Context) {
         addView(icon(glyph, accent), LinearLayout.LayoutParams(dp(23), dp(23)))
         addView(column().apply {
             add(text(title, 14, strong = true))
-            if (subtitle.isNotEmpty()) add(text(subtitle, 12, ZenPalette.secondary), 3)
+            if (subtitle.isNotEmpty()) add(text(subtitle, 12, ZenPalette.secondary).also {
+                bindSubtitle?.invoke(it)
+            }, 3)
         }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(10); marginEnd = dp(8) })
         when {
             toggle != null -> addView(choice(toggle, isSwitch = true), LinearLayout.LayoutParams(dp(38), dp(21)))

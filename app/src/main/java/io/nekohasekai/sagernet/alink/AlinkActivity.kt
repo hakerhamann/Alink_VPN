@@ -156,6 +156,8 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
     private val liveLatencyTarget = MutableStateFlow<Int?>(null)
     private var probe = TestSessionClient.state.value
     private val probeOwner = Any()
+    // Keep touch targets attached between ACTION_DOWN and ACTION_UP, even during a probe burst.
+    private val probeViews = mutableListOf<() -> Unit>()
     private data class Poll(val ids: List<Long>, val seconds: Int)
     private val polling = MutableStateFlow(Poll(emptyList(), 0))
     private val summary = ProbeSummary()
@@ -341,7 +343,7 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
                 TestSessionClient.state.collect { next ->
                     summary.accept(next)
                     probe = next
-                    if (page == Page.ROUTES) redrawInPlace()
+                    if (page == Page.ROUTES) probeViews.forEach { it() }
                 }
             }
         }
@@ -587,6 +589,7 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
 
     private fun drawPage(): Unit = with(zen) {
         drawGeneration++
+        probeViews.clear()
         body.removeAllViews()
         scroll.clipToPadding = page != Page.TUNNEL
         ViewCompat.requestApplyInsets(root)
@@ -791,8 +794,9 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
             automaticServer = automatic,
             protocol = protocol,
             serverName = activeProfile?.displayName()
-                ?: selector.selectedName.takeIf { automatic && running && selector.active && it.isNotBlank() }
-                ?: preferences.group?.takeIf { automatic }?.let { getString(it.title) },
+                ?: selector.selectedName.takeIf { automatic && running && selector.active && it.isNotBlank() },
+            serverGroup = (activeProfile?.let { categories[it] } ?: preferences.group?.takeIf { automatic })
+                ?.let { getString(it.title) },
             traffic = homeTraffic,
             appIcons = homeAppIcons,
             animateActive = scene == LinkScene.ACTIVE && animateConnection,
@@ -818,7 +822,9 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
         val service = connection.service.takeIf { state.connected && startedAt > 0 }
         val sourceSession = sessionTraffic.sourceSession
         val serial = sessionTraffic.serial
-        val (ip, batch) = withContext(Dispatchers.IO) {
+        val panel = statsPanel
+        val statsService = connection.service
+        val (ip, batch, usage) = withContext(Dispatchers.IO) {
             val local = try {
                 readLocalIp()
             } catch (_: SecurityException) {
@@ -831,8 +837,14 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
             } catch (_: RemoteException) {
                 null
             }
-            local to samples
+            val history = if (panel != null) runCatching {
+                statsService?.protocolUsage()?.takeIf { it.isNotEmpty() }?.let {
+                    io.nekohasekai.sagernet.bg.ProtocolTotals.decode(it)
+                }
+            }.getOrNull() else null
+            Triple(local, samples, history)
         }
+        if (panel != null && panel === statsPanel && usage != null) panel.renderHistory(usage)
         if (page != Page.TUNNEL && page != Page.STATS) return
         localIp = ip
         if (batch != null && state.connected && connection.service === service && connectedAt == startedAt) {
@@ -1001,8 +1013,14 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
             }
         body.add(filters, 10)
         if (profiles.isNotEmpty()) {
-            body.add(button(getString(if (probe.running) R.string.alink_probe_wait else R.string.alink_probe_start),
-                enabled = !probe.running) { checkServers(polling.value.ids) }, 8)
+            val check = button(getString(R.string.alink_probe_start)) { checkServers(polling.value.ids) }
+            fun updateButton() {
+                check.isEnabled = !probe.running
+                check.setText(if (probe.running) R.string.alink_probe_wait else R.string.alink_probe_start)
+            }
+            updateButton()
+            probeViews.add(::updateButton)
+            body.add(check, 8)
             val intervals = listOf(0, 10, 30, 60, 120, 300)
             val labels = intervals.map {
                 if (it == 0) getString(R.string.poll_off) else getString(R.string.poll_every, it)
@@ -1025,28 +1043,29 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
             ) { setRoute(null) }, 8)
         }
         body.add(label(getString(R.string.alink_ref_servers_title)), 17)
-        val rows = probe.rows
-        val sorted = profiles.asSequence()
-            .filter { serverFilter != ServerFilter.FAVORITES || it.id.toString() in preferences.favorites }
-            .sortedWith(compareBy<ProxyEntity> { probeStatus(rows[it.id]).ordinal }
-                .thenBy { rows[it.id]?.latency?.takeIf { ms -> ms > 0 } ?: Int.MAX_VALUE }
-                .thenBy { it.id })
-            .toList()
-        val byGroup = sorted.groupBy { categories[it] }
+        fun ranking() = compareBy<ProxyEntity> { probeStatus(probe.rows[it.id]).ordinal }
+            .thenBy { probe.rows[it.id]?.latency?.takeIf { ms -> ms > 0 } ?: Int.MAX_VALUE }
+            .thenBy { it.id }
+        val visible = profiles.filter { serverFilter != ServerFilter.FAVORITES || it.id.toString() in preferences.favorites }
+        val byGroup = visible.groupBy { categories[it] }
         for (group in ServerGroup.entries) {
             val members = byGroup[group].orEmpty()
             if (members.isEmpty() && (serverFilter == ServerFilter.FAVORITES || profiles.isEmpty())) continue
             val expanded = group !in collapsed
             val current = automatic && preferences.group == group
-            val replies = summary.count(members.map { it.id })
-            val detail = when {
-                members.isEmpty() -> getString(R.string.server_empty)
-                replies != null -> getString(R.string.server_replies, replies, members.size)
-                else -> getString(R.string.server_pending, members.size)
+            val ids = members.map { it.id }
+            fun groupDetail(): String {
+                val replies = summary.count(ids)
+                val detail = when {
+                    members.isEmpty() -> getString(R.string.server_empty)
+                    replies != null -> getString(R.string.server_replies, replies, members.size)
+                    else -> getString(R.string.server_pending, members.size)
+                }
+                return if (current) getString(R.string.alink_auto_route) + " · " + detail else detail
             }
-            val header = card(getString(group.title),
-                if (current) getString(R.string.alink_auto_route) + " · " + detail else detail,
+            val header = card(getString(group.title), groupDetail(),
                 AlinkIcon.LAYERS, expanded = expanded, highlighted = true, accent = if (current) ZenPalette.accent else ZenPalette.secondary,
+                bindSubtitle = { label -> probeViews.add { if (!probe.running) label.text = groupDetail() } },
             ) {
                 if (!collapsed.add(group)) collapsed.remove(group)
                 redrawInPlace()
@@ -1058,19 +1077,31 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
                 body.add(card(getString(R.string.server_auto), getString(group.title), AlinkIcon.BOLT,
                     selected = current, enabled = !locked) { setRoute(null, group) }, 8)
             }
-            for (profile in members) {
+            val list = column()
+            val cards = members.sortedWith(ranking()).associate { profile ->
                 val selected = if (automatic) selector.selectedId == profile.id else selectedId == profile.id
                 val favorite = profile.id.toString() in preferences.favorites
                 val item = card(
                     profile.displayName(), probeDetail(profile), if (favorite) AlinkIcon.STAR else AlinkIcon.SERVER,
                     selected = if (selected) true else null, accent = if (favorite) ZenPalette.accent else ZenPalette.secondary,
+                    bindSubtitle = { label ->
+                        probeViews.add {
+                            val value = probeDetail(profile)
+                            if (value != label.text) label.text = value
+                        }
+                    },
                     click = { showServer(profile) },
                 )
                 item.setOnLongClickListener { toggleFavorite(profile); true }
-                body.add(item, 8)
+                list.add(item, 8)
+                profile.id to item
+            }
+            body.add(list)
+            probeViews.add {
+                if (!probe.running) members.sortedWith(ranking()).forEach { list.bringChildToFront(cards.getValue(it.id)) }
             }
         }
-        if (sorted.isEmpty() && !loading) {
+        if (visible.isEmpty() && !loading) {
             val help = when {
                 serverFilter == ServerFilter.FAVORITES -> R.string.alink_ref_favorites_empty
                 else -> R.string.alink_routes_empty
@@ -1488,6 +1519,7 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
             getString(R.string.alink_custom_channel), getString(R.string.alink_ref_update_channel_ready),
             AlinkIcon.SERVER, enabled = ready,
         ) { editUpdateChannel() }, 8)
+        ZenUpdateHistory.draw(zen, body)
     }
 
     private fun notificationsCard(): LinearLayout = zen.card(

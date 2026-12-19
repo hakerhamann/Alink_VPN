@@ -70,7 +70,6 @@ import io.nekohasekai.sagernet.ui.ServerGroup
 import io.nekohasekai.sagernet.ui.ServerGroups
 import io.nekohasekai.sagernet.ui.AlinkProfiles
 import io.nekohasekai.sagernet.ui.AlinkAutoPolicy
-import io.nekohasekai.sagernet.ui.profiles.SubscriptionInfoCard
 import io.nekohasekai.sagernet.ui.ScannerActivity
 import io.nekohasekai.sagernet.ui.SubscribeFlows
 import io.nekohasekai.sagernet.ui.VpnAuthActivity
@@ -93,11 +92,11 @@ import java.net.Inet4Address
 /** The entire ALink screen flow. The VPN and subscription engines live in the background process. */
 class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
     private enum class Page {
-        WELCOME, PERMISSIONS, TUNNEL, ROUTES, ROUTING, APP_RULES, SMART_APPS, SUBSCRIPTIONS,
+        WELCOME, TUNNEL, ROUTES, ROUTING, APP_RULES, SMART_APPS, SUBSCRIPTIONS,
         PRIVACY, STATS, SUPPORT, NOTIFICATIONS, SETTINGS, UPDATES, AUTO_PICK, JOURNAL, EXPERT, IMPORT;
 
         val tab: Page? get() = when (this) {
-            WELCOME, PERMISSIONS, IMPORT -> null
+            WELCOME, IMPORT -> null
             TUNNEL, ROUTES, SUBSCRIPTIONS -> this
             else -> SETTINGS
         }
@@ -238,11 +237,11 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
     )
 
     private val onboardVpn: ActivityResultLauncher<Intent> = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        if (page == Page.PERMISSIONS) drawPage()
+        if (page == Page.WELCOME) drawPage()
     }
 
     private val notificationPermission: ActivityResultLauncher<String> = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
-        if (page == Page.PERMISSIONS || page == Page.NOTIFICATIONS) drawPage()
+        if (page == Page.WELCOME || page == Page.NOTIFICATIONS) drawPage()
     }
 
     private val scan: ActivityResultLauncher<Intent> = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -571,7 +570,6 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
     private fun goBack() {
         when (page) {
             Page.WELCOME, Page.TUNNEL -> finish()
-            Page.PERMISSIONS -> showPage(Page.WELCOME)
             Page.SUBSCRIPTIONS, Page.SETTINGS -> showPage(Page.TUNNEL)
             Page.ROUTES -> showPage(Page.TUNNEL)
             Page.STATS, Page.ROUTING -> showPage(if (fromSettings) Page.SETTINGS else Page.TUNNEL)
@@ -597,7 +595,6 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
         drawNavigation()
         when (page) {
             Page.WELCOME -> drawWelcome()
-            Page.PERMISSIONS -> drawPermissions()
             Page.TUNNEL -> drawTunnel()
             Page.ROUTES -> drawRoutes()
             Page.ROUTING -> drawRouting()
@@ -635,7 +632,6 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
             Page.SMART_APPS -> R.string.alink_smart_apps
             Page.JOURNAL -> R.string.alink_journal
             Page.EXPERT -> R.string.alink_ref_expert
-            Page.PERMISSIONS -> R.string.alink_ref_onboarding
             Page.IMPORT -> R.string.alink_action_add
         }
         if (title == null) return@with
@@ -936,38 +932,30 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
     }
 
     private fun drawWelcome(): Unit = with(zen) {
-        body.add(centered(AlinkIcon.BRAND, ZenPalette.accent, 88), 115)
-        body.add(centeredText(R.string.app_name, 29), 7)
-        body.add(centeredText(R.string.alink_ref_welcome_subtitle, 13, ZenPalette.secondary), 5)
-        body.add(centeredText(R.string.alink_ref_welcome, 22), 44)
-        body.add(centeredText(R.string.alink_ref_welcome_hint, 13, ZenPalette.secondary), 11)
-        body.add(card(getString(R.string.alink_ref_servers_auto), getString(R.string.alink_ref_servers_hint), AlinkIcon.BOLT), 30)
-        body.add(card(getString(R.string.alink_ref_welcome_settings), getString(R.string.alink_ref_routing), AlinkIcon.SHIELD), 8)
-        body.add(card(getString(R.string.alink_ref_smart), getString(R.string.alink_ref_smart_info), AlinkIcon.ROUTE), 8)
-        body.add(button(getString(R.string.alink_ref_begin), primary = true) { showPage(Page.PERMISSIONS) }, 47)
-    }
-
-    private fun drawPermissions(): Unit = with(zen) {
+        body.add(centered(AlinkIcon.BRAND, ZenPalette.accent, 72), 24)
+        body.add(centeredText(R.string.app_name, 28), 4)
+        body.add(centeredText(R.string.alink_ref_welcome_subtitle, 14, ZenPalette.secondary), 4)
+        body.add(cardContainer().apply {
+            add(text(getString(R.string.alink_ref_servers_auto), 15, strong = true))
+            add(text(getString(R.string.alink_start_auto), 13, ZenPalette.secondary), 4)
+            add(View(context).apply { setBackgroundColor(ZenPalette.edge) }, 12, 1)
+            add(text(getString(R.string.alink_ref_smart), 15, strong = true), 12)
+            add(text(getString(R.string.alink_ref_smart_info), 13, ZenPalette.secondary), 4)
+        }, 20)
+        body.add(text(getString(R.string.alink_start_permissions), 13, ZenPalette.secondary), 18)
         val granted = VpnService.prepare(this@AlinkActivity) == null
-        body.add(centered(AlinkIcon.SHIELD, ZenPalette.accent, 111), 27)
-        body.add(centeredText(R.string.alink_ref_required_permissions, 23), 25)
-        body.add(centeredText(R.string.alink_ref_permission_details, 12, ZenPalette.secondary), 10)
         body.add(card(
             getString(R.string.alink_ref_permission_vpn), getString(R.string.alink_ref_permission_vpn_hint), AlinkIcon.SHIELD,
             toggle = granted,
         ) {
             VpnService.prepare(this@AlinkActivity)?.let { onboardVpn.launch(it) }
                 ?: openSystem(Settings.ACTION_VPN_SETTINGS)
-        }, 35)
+        }, 9)
         body.add(notificationsCard(), 8)
-        body.add(card(
-            getString(R.string.alink_ref_permission_notice), getString(R.string.alink_ref_permission_details),
-            AlinkIcon.INFO, highlighted = true,
-        ), 20)
-        body.add(button(getString(R.string.alink_ref_continue), primary = true) {
+        body.add(button(getString(R.string.alink_start_subscribe), primary = true) {
             savePreference { DataStore.alinkIntroDone = true }
-            showPage(Page.TUNNEL)
-        }, 65)
+            showPage(Page.SUBSCRIPTIONS)
+        }, 18)
     }
 
     private fun centered(glyph: AlinkIcon, color: Int, size: Int) = with(zen) {
@@ -1277,38 +1265,18 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
         body.add(label(getString(R.string.liquid_subscriptions)), 20)
         if (sources.isEmpty() && !loading) body.add(card(getString(R.string.liquid_sources_empty),
             getString(R.string.alink_add_help), AlinkIcon.SPARK, highlighted = true) { showPage(Page.IMPORT) }, 12)
+        val members = profiles.groupBy { it.groupId }
         for (source in sources) {
-            val busy = source.id in subscriptionStates
-            val info = source.subInfo
-            val count = profiles.count { it.groupId == source.id }
-            val subtitle = buildList {
-                add(resources.getQuantityString(R.plurals.liquid_profiles, count, count))
-                if (busy) add(getString(R.string.alink_source_updating))
-                else if (source.id in sourceErrors) add(getString(R.string.alink_source_failed))
-                if (source.subLastUpdate > 0L) add(getString(R.string.grp_last_update, SubscriptionInfoCard.displayTime(source.subLastUpdate)))
-            }.joinToString("\n")
-            body.add(card(source.displayName(), subtitle, AlinkIcon.SPARK, highlighted = busy, enabled = !busy,
-                accent = if (source.id in sourceErrors) ZenPalette.accentDark else ZenPalette.secondary,
-            ) { showSource(source) }, 8)
-            if (info.valid) {
-                val metadata = column().apply {
-                    background = cardBackground()
-                    setPadding(dp(19), dp(11), dp(19), dp(11))
-                    if (info.hasQuota) add(text(SubscriptionInfoCard.quotaText(this@AlinkActivity, info), 13, strong = true))
-                    if (info.hasQuota && info.total > 0L) {
-                        add(com.google.android.material.progressindicator.LinearProgressIndicator(this@AlinkActivity).apply {
-                            max = 1000
-                            setIndicatorColor(ZenPalette.accent)
-                            trackColor = ZenPalette.raised
-                            trackCornerRadius = dp(3)
-                            setProgressCompat((info.percentUsed.coerceIn(0.0, 100.0) * 10).toInt(), true)
-                        }, 7, 5)
-                    }
-                    if (info.expire > 0L) add(text(SubscriptionInfoCard.expiryText(this@AlinkActivity, info.expire),
-                        11, ZenPalette.secondary), 6)
-                }
-                if (metadata.childCount > 0) body.add(metadata, 3)
-            }
+            val rows = members[source.id].orEmpty()
+            body.add(subscriptionCard(source, rows, source.id in subscriptionStates, source.id in sourceErrors,
+                refresh = { SubscriptionClient.refreshGroup(source.id, showDiff = false) },
+                manage = { showSource(source) },
+                details = {
+                    val names = rows.sortedBy { it.displayType() }.map { "${it.displayType()}  ·  ${it.displayName()}" }
+                    zenDialog().setTitle(source.displayName()).setItems(names.toTypedArray(), null)
+                        .setPositiveButton(android.R.string.ok, null).show()
+                },
+            ), 10)
         }
     }
 
@@ -1766,9 +1734,23 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
         body.isFocusableInTouchMode = true
         body.requestFocus()
         body.add(editor, 16)
+        val name = EditText(this@AlinkActivity).apply {
+            setTextColor(ZenPalette.ink)
+            setHintTextColor(ZenPalette.secondary)
+            setHint(R.string.alink_source_default)
+            setSingleLine()
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+            filters = arrayOf(android.text.InputFilter.LengthFilter(80))
+            id = View.generateViewId()
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = box(ZenPalette.input, 11, ZenPalette.edge)
+        }
+        body.add(text(getString(R.string.alink_source_name), 13, strong = true).apply { labelFor = name.id }, 16)
+        body.add(name, 6)
         body.add(button(getString(R.string.alink_import), primary = true) {
             val payload = editor.text.toString()
-            if (payload.isBlank()) editor.error = getString(R.string.alink_add_hint) else importPayload(payload)
+            if (payload.isBlank()) editor.error = getString(R.string.alink_add_hint) else importPayload(payload, name.text.toString().trim())
         }, 10)
         body.add(button(getString(R.string.alink_action_file), click = ::openProfileFile), 8)
     }
@@ -1815,7 +1797,7 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
         }
     }
 
-    private fun importPayload(raw: String) {
+    private fun importPayload(raw: String, customName: String) {
         if (changing) return
         if (raw.length > MAX_IMPORT_CHARS) {
             showMessage(R.string.alink_import_failed)
@@ -1836,9 +1818,13 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
                     if (http != null) {
                         val existing = GroupRepo.all().firstOrNull { it.url == http.toString() }
                         if (existing != null) {
+                            if (customName.isNotEmpty() && customName != existing.name) {
+                                existing.name = customName
+                                GroupRepo.save(existing)
+                            }
                             SubscriptionClient.refreshGroup(existing.id, showDiff = false)
                             R.string.alink_source_added
-                        } else if (SubscriptionClient.subscribeUrl(http.toString(), http.host, autoUpdate = true) > 0) {
+                        } else if (SubscriptionClient.subscribeUrl(http.toString(), customName.ifEmpty { http.host }, autoUpdate = true) > 0) {
                             R.string.alink_source_added
                         } else R.string.alink_import_failed
                     } else {

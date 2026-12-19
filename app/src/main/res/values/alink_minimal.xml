@@ -51,4 +51,12 @@
     <string name="alink_probe_unavailable">Tunnel unavailable</string>
     <string name="alink_probe_wait">Testing</string>
     <string name="alink_probe_missing">No result</string>
+    <string name="alink_start_subscribe">Add subscription</string>
+    <string name="alink_start_auto">ALink selects a server and protocol. You can change them and choose which apps use the VPN.</string>
+    <string name="alink_start_permissions">Allow access now or when you first connect.</string>
+    <string name="alink_source_name">Subscription name (optional)</string>
+    <string name="alink_source_default">Defaults to the site name</string>
+    <string name="alink_source_remaining">%1$s left</string>
+    <string name="alink_source_contents">Subscription profiles</string>
+    <string name="alink_source_refresh">Refresh subscription “%1$s”</string>
 </resources>

@@ -1,5 +1,15 @@
 # Изменения
 
+## 0.10.20
+
+- Уменьшен размер APK. На первом запуске один экран ведёт сразу к добавлению подписки.
+- Подписке можно дать своё имя. Трафик, срок действия, состав профилей и кнопка обновления собраны в одной карточке.
+- Подключения «Запрет2» автоматически попадают в группу «Ютуб без рекламы».
+
+- Smaller APK and a single welcome screen leading straight to subscription setup.
+- Optional subscription names and one card with usage, expiration, profile breakdown and one-tap refresh.
+- Zapret2 connections are automatically grouped with YouTube profiles.
+
 ## 0.10.19
 
 - На главной видны название подключения и протокол. График сеанса расположен выше трафика.

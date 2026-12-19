@@ -9,7 +9,7 @@ internal enum class ServerGroup(val title: Int) {
     RESERVE(R.string.server_reserve), DIRECT(R.string.server_direct);
 
     companion object {
-        private val youtube = Regex("youtube|youtu[.]be|ют[ую]б|без[ _-]*реклам|ad[ _-]*free|no[ _-]*ads|(?<![а-яa-z])yt(?![а-яa-z])")
+        private val youtube = Regex("(?:запрет|zapret)[ _–—-]*2(?![0-9])|youtube|youtu[.]be|ют[ую]б|без[ _-]*реклам|ad[ _-]*free|no[ _-]*ads|(?<![а-яa-z])yt(?![а-яa-z])")
         private val cdn = Regex("cdn|cloud[ -]?flare|g[ -]?core|резерв|reserve|(?<![a-z])cf(?![a-z])")
         private val direct = Regex("direct|прям|напрямую|обход|мимо|без (рф|россии)|зарубеж")
 

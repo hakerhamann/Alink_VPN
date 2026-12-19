@@ -27,3 +27,19 @@
 - An x86_64 Android 8.0 emulator retained two synthetic profiles and a setting after an adb upgrade from 0.10.18. Navigation, collapse, group persistence across restarts, disabled polling, repeated checks and stopping on exit passed.
 - The first candidate hit an ANR opening SQLCipher for log settings. The final run after moving that read off the service main thread had no ANR.
 - WorkManager scheduled a six-hour interval. Anonymous downloads of the signed GitHub Releases manifest and three APKs passed verification. A future background update and real servers on a physical phone remain untested. The YouTube group name does not guarantee ad-free playback.
+
+## 0.10.20 · 4322cff
+
+- Прошли 58 тестов JVM и Android Lint Vital. Проверены приоритет «Запрет2» над CDN и прямым выходом, русские и латинские варианты, исключение «Запрет20».
+- После R8 и сокращения ресурсов подписанный ARM64 APK уменьшился с 45 573 932 до 40 392 084 байт. Нативные библиотеки всех трёх ABI побайтно совпали с 0.10.19.
+- На чистом Android 8.0 x86_64 проверены один экран приветствия без показа главной, переход к подпискам, своё и стандартное имя, повторный импорт и нажатие кнопки обновления. Адреса тестовые, успешная загрузка подписки с сервера не проверялась.
+- На другом эмуляторе установка поверх 0.10.19 через adb сохранила ID двух тестовых профилей и контрольную настройку. Проверены запуск 38000 и карточка с синтетическими данными о трафике, сроке и протоколах. При загрузке эмулятора были ANR системы и 0.10.19 до установки кандидата. Проверка карточки повторена после закрытия системных предупреждений. Физический телефон, воспроизведение YouTube и реальные маршруты не проверялись.
+- Из GitHub Releases без авторизации скачаны стабильный манифест и три APK. Проверены ECDSA, сертификаты APK, SHA-256 и побайтное совпадение файлов.
+
+### Verification
+
+- All 58 JVM tests and Android Lint Vital passed. Zapret2 labels override CDN and direct detection, with Cyrillic, Latin and negative examples.
+- R8 and resource shrinking reduced the signed ARM64 package from 45,573,932 to 40,392,084 bytes. All three ABIs retained byte-identical native libraries.
+- Clean Android 8.0 x86_64 testing covered single-screen onboarding, direct navigation to subscriptions, custom and default names, reimport and tapping refresh. Synthetic endpoints did not test a live subscription download.
+- A separate emulator retained two fixture profile IDs and a saved preference after an adb upgrade from 0.10.19. Verified launch of code 38000 and the quota, expiry and protocol breakdown on a synthetic card. System and 0.10.19 ANRs occurred during emulator boot before installing the candidate. The card was checked again after dismissing system alerts. No physical phone, live routes or YouTube playback were tested.
+- Anonymous downloads from GitHub Releases matched the signed manifest and three local APKs byte for byte. Verified ECDSA, signing certificates and SHA-256.

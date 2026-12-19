@@ -278,7 +278,10 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
         requestingConsent = savedInstanceState?.getBoolean("requestingConsent") ?: false
         waiting = requestingConsent
         makeShell()
-        showPage(page)
+        // The first library read decides between welcome and home. Never flash an empty dashboard.
+        if (page == Page.TUNNEL && savedInstanceState == null) {
+            with(zen) { body.add(centeredText(R.string.app_name, 28), 18) }
+        } else showPage(page)
         if (BuildConfig.IN_APP_UPDATER) lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 while (isActive) {
@@ -1273,7 +1276,7 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
                 manage = { showSource(source) },
                 details = {
                     val names = rows.sortedBy { it.displayType() }.map { "${it.displayType()}  ·  ${it.displayName()}" }
-                    zenDialog().setTitle(source.displayName()).setItems(names.toTypedArray(), null)
+                    zenDialog().setTitle(R.string.alink_source_contents).setItems(names.toTypedArray(), null)
                         .setPositiveButton(android.R.string.ok, null).show()
                 },
             ), 10)
@@ -1940,13 +1943,14 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
                 if (firstLoad && !preferences.introduced && profiles.isEmpty() && sources.isEmpty() && page == Page.TUNNEL) {
                     showPage(Page.WELCOME)
                 } else when (page) {
-                    Page.TUNNEL -> updateTunnel()
+                    Page.TUNNEL -> if (dashboard == null) drawPage() else updateTunnel()
                     Page.WELCOME, Page.IMPORT, Page.STATS, Page.SUPPORT, Page.PRIVACY -> Unit
                     else -> redrawInPlace()
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
+                if (page == Page.TUNNEL && dashboard == null) drawPage()
                 showMessage(R.string.alink_storage_error)
             }
         }

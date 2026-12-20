@@ -32,6 +32,18 @@ class ProtocolUsageTest {
             "trojan" to Usage(99, 3)), rows)
     }
 
+    @Test fun incompleteTrackerRowDoesNotRecountPreviouslyCreditedBytes() {
+        val totals = ProtocolTotals()
+        val traffic = AppTraffic(setOf("proxy"), totals)
+        val meta = JSONObject().put("type", "tun/tun-in").put("processPath", "example.reader (12001)")
+        val row = JSONObject().put("id", "active").put("metadata", meta)
+            .put("download", 500).put("upload", 40).put("chains", JSONArray().put("pool-0-0").put("proxy"))
+        traffic.sample(JSONArray().put(row))
+        traffic.sample(JSONArray().put(JSONObject().put("id", "active")))
+        traffic.sample(JSONArray().put(row.put("download", 700)))
+        assertEquals(mapOf("app:example.reader" to Usage(700, 40)), ProtocolTotals.decode(totals.encode()))
+    }
+
     @Test fun selectorSwitchesAndParallelTrafficDoNotMultiplyElapsedTime() {
         val totals = ProtocolTotals()
         val session = ProtocolSession(mapOf("pool-0" to "trojan", "pool-1" to "vless"), totals)

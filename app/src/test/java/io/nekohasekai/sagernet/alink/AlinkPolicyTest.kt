@@ -29,6 +29,9 @@ class AlinkPolicyTest {
         val installed = setOf(chrome, firefox, "example.other")
         val browsers = browserSelection(setOf(firefox), installed)
         assertEquals(setOf(chrome, firefox), browsers)
+        assertEquals(browsers, browserSelection(setOf(chrome), installed))
+        assertEquals(browsers, browserSelection(emptySet(), installed))
+        assertTrue(browserSelection(setOf(chrome), setOf("example.other")).isEmpty())
         fun plan(mode: AlinkTrafficMode, overrides: List<String> = emptyList()) =
             AlinkTrafficPlan.create(mode, emptySet(), browsers, setOf(chrome), overrides, installed)
         val auto = plan(AlinkTrafficMode.AUTO)

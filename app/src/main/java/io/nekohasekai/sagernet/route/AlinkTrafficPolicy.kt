@@ -30,7 +30,7 @@ internal val chromePackages = setOf(
 )
 
 internal fun browserSelection(resolved: Set<String>, installed: Set<String>) =
-    (resolved + chromePackages).intersect(installed)
+    (resolved + chromePackages + "org.mozilla.firefox").intersect(installed)
 
 /** A delta from the built-in selection. Keep explicit choices even if an app is removed or defaults change. */
 internal object AlinkSmartOverrides {

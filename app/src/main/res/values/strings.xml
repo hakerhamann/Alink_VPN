@@ -1866,7 +1866,7 @@
     <string name="cag_updates">Updates</string>
     <string name="allow_beta_update">Allow updating to beta versions</string>
     <string name="allow_beta_update_sum">Also offer pre-releases when checking for updates</string>
-    <string name="update_check_auto">Check for updates daily</string>
+    <string name="update_check_auto">Check for updates hourly</string>
     <string name="update_check_auto_sum">Show a notification when a new version is available</string>
 
     <!-- Logs -->

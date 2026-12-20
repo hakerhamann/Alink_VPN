@@ -34,7 +34,7 @@
     <string name="alink_ref_appearance">Appearance</string>
     <string name="alink_ref_dark">Dark theme</string>
     <string name="alink_ref_notifications">Notifications</string>
-    <string name="alink_ref_notices_hint">Connection status and important events</string>
+    <string name="alink_ref_notices_hint">Permission for all notifications</string>
     <string name="alink_ref_required_permissions">Required permissions</string>
     <string name="alink_ref_permission_details">Android requests access when you use a feature.</string>
     <string name="alink_ref_permission_vpn">VPN connection</string>
@@ -111,7 +111,7 @@
     <string name="alink_ref_expert_log_hint">Tunnel status and last check</string>
     <string name="alink_ref_updates">App updates</string>
     <string name="alink_ref_update_auto">Automatic updates</string>
-    <string name="alink_ref_update_auto_hint">Check for updates in the background every 6 hours when online.</string>
+    <string name="alink_ref_update_auto_hint">Check for updates in the background every hour when online.</string>
     <string name="alink_ref_update_prefetch">Download automatically</string>
     <string name="alink_ref_update_prefetch_hint">Download and verify the APK in the background, including on mobile data. You confirm installation.</string>
     <string name="alink_ref_update_channel_ready">Private HTTPS channel is configured</string>

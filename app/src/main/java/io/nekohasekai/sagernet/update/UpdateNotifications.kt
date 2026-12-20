@@ -12,15 +12,15 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import io.nekohasekai.sagernet.R
 
-/** The update channel: "available" (daily check), download progress, install prompt and failures. */
+/** The update channel: "available" (hourly check), download progress, install prompt and failures. */
 @SuppressLint("MissingPermission")
 object UpdateNotifications {
 
-    private const val CHANNEL = "app-update"
+    internal const val CHANNEL = "app-update"
     private const val ID_AVAILABLE = 0x75_01
     private const val ID_PROGRESS = 0x75_02
 
-    private fun ensureChannel(context: Context) {
+    internal fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= 26) {
             context.getSystemService(NotificationManager::class.java).createNotificationChannel(
                 NotificationChannel(

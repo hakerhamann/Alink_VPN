@@ -12,6 +12,7 @@ internal object ZenUpdateHistory {
     data class Release(val version: String, val published: String, val description: Int)
 
     val releases = listOf(
+        Release("0.10.21", "2026-12-20T01:37:47Z", R.string.updates_v21),
         Release("0.10.20", "2026-12-19T09:52:59Z", R.string.updates_v20),
         Release("0.10.19", "2026-12-18T15:42:54Z", R.string.updates_v19),
         Release("0.10.18", "2026-12-11T06:08:49Z", R.string.updates_v18),
@@ -36,7 +37,7 @@ internal object ZenUpdateHistory {
         }
         body.add(label(ctx.getString(R.string.updates_log)), 20)
         val installed = ctx.packageManager.getPackageInfo(ctx.packageName, 0).lastUpdateTime
-        entry(BuildConfig.VERSION_NAME, Date(installed), R.string.updates_v21, installed = true)
+        entry(BuildConfig.VERSION_NAME, Date(installed), R.string.updates_v22, installed = true)
         releases.forEach { entry(it.version, Date.from(Instant.parse(it.published)), it.description) }
     }
 }

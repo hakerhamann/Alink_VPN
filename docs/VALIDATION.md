@@ -43,3 +43,13 @@
 - Clean Android 8.0 x86_64 testing covered single-screen onboarding, direct navigation to subscriptions, custom and default names, reimport and tapping refresh. Synthetic endpoints did not test a live subscription download.
 - A separate emulator retained two fixture profile IDs and a saved preference after an adb upgrade from 0.10.19. Verified launch of code 38000 and the quota, expiry and protocol breakdown on a synthetic card. System and 0.10.19 ANRs occurred during emulator boot before installing the candidate. The card was checked again after dismissing system alerts. No physical phone, live routes or YouTube playback were tested.
 - Anonymous downloads from GitHub Releases matched the signed manifest and three local APKs byte for byte. Verified ECDSA, signing certificates and SHA-256.
+
+## 0.10.22 · проверка исходников до сборки / pre-build checks
+
+- База v0.10.21, b174c1e9. В SQLite проверены четыре начальные настройки и сохранение заданного значения при повторном выполнении INSERT OR IGNORE. Проверены XML, соответствие новых строк RU/EN и аргументов форматирования, история выпусков, версия и часовой интервал в коде.
+- JVM-тесты добавлены для Chrome, исключений, правил ядра и счётчиков приложений. Gradle Wrapper остановился до запуска тестов с UnknownHostException для services.gradle.org. В окружении отсутствуют Android SDK и собранное ядро. APK, Lint и Android не проверялись.
+- Перед выпуском проверить Chrome и Firefox с ChatGPT и видео YouTube в автоматическом режиме, исключения и прямые домены, чистую установку и обновление с сохранением настроек, каналы уведомлений, WorkManager и накопление статистики двух приложений. Замеры активных соединений могут пропускать короткие передачи.
+
+- Based on v0.10.21, b174c1e9. Checked the four initial settings and preservation of an existing override in SQLite, XML parsing, RU/EN format arguments, release history, version and hourly scheduling code.
+- Added JVM coverage for Chrome routing, exclusions, generated rules and app counters. Gradle stopped before tests with UnknownHostException for services.gradle.org. Android SDK and the core were unavailable. APK, lint and device checks remain pending.
+- Before release, test ChatGPT and YouTube playback in Chrome and Firefox, routing exceptions, fresh install and upgrade, notification channels, WorkManager and two-app statistics. Active connection sampling can miss short transfers.

@@ -1,5 +1,17 @@
 # Изменения
 
+## 0.10.22
+
+- Chrome включается в автоматическую маршрутизацию, даже если Android показывает только другой браузер. Для сайтов за VPN Chrome переходит с UDP/443 на HTTPS по TCP.
+- При новой установке включены автовыбор из «Универсальных», автоматическая маршрутизация и проверка пинга на экране «Серверы» раз в минуту.
+- Уведомление о состоянии VPN можно скрыть отдельно. Проверка обновлений запускается раз в час при наличии сети с учётом ограничений Android.
+- В статистике видна оценка входящего и исходящего трафика VPN по приложениям. Короткие соединения могут не попасть в замер.
+
+- Automatic routing includes Chrome even when Android only reports another browser. Chrome retries over TCP instead of UDP/443 for sites routed through the VPN.
+- New installs use automatic selection from Universal, automatic routing and one-minute latency checks on Servers.
+- Manage the VPN status notification separately. Update checks run hourly when online, subject to Android scheduling.
+- Statistics now estimate VPN downloads and uploads by app. Short connections may be missed.
+
 ## 0.10.21
 
 - Группы серверов открываются во время проверки задержки. Группа «Основные» теперь называется «Универсальные». Главная показывает группу выбранного сервера.

@@ -43,7 +43,7 @@ object UpdateScheduler {
                     workManager.cancelUniqueWork(WORK_NAME).await()
                     return@runOnDefaultDispatcher
                 }
-                val request = PeriodicWorkRequest.Builder(CheckTask::class.java, 6, TimeUnit.HOURS)
+                val request = PeriodicWorkRequest.Builder(CheckTask::class.java, 1, TimeUnit.HOURS)
                     .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                     .setInputData(
                         // Runs in the :bg process like the other workers.

@@ -23,11 +23,12 @@ object AlinkRouting {
     } ?: AlinkTrafficMode.FULL
 
     @Suppress("DEPRECATION")
-    fun installedBrowsers(): Set<String> {
+    fun installedBrowsers(installed: Set<String> = installedPackages()): Set<String> {
         // No host: verified app links to individual sites must not make an app a browser.
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https:")).addCategory(Intent.CATEGORY_BROWSABLE)
-        return app.packageManager.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)
+        val resolved = app.packageManager.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)
             .mapTo(linkedSetOf()) { it.activityInfo.packageName }
+        return browserSelection(resolved, installed)
     }
 
     fun smartSelection(browsers: Set<String>, overrides: List<String>): Set<String> =
@@ -36,10 +37,11 @@ object AlinkRouting {
     fun trafficPlan(): AlinkTrafficPlan {
         val mode = trafficMode()
         if (mode == AlinkTrafficMode.FULL) return AlinkTrafficPlan(mode)
-        val browsers = if (mode == AlinkTrafficMode.MANUAL) emptySet() else installedBrowsers()
+        val installed = installedPackages()
+        val browsers = if (mode == AlinkTrafficMode.MANUAL) emptySet() else installedBrowsers(installed)
         return AlinkTrafficPlan.create(
             mode, AlinkGlobalApps.packages, browsers, DataStore.alinkManualPackages.toSet(),
-            DataStore.alinkSmartOverrides, installedPackages(),
+            DataStore.alinkSmartOverrides, installed,
         )
     }
 

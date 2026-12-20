@@ -7,7 +7,7 @@ import io.nekohasekai.sagernet.ktx.app
 import org.json.JSONObject
 import java.io.File
 
-/** Only protocol identifiers and counters cross the process boundary. */
+/** Only protocol identifiers, app package names and counters cross the process boundary. */
 internal data class Usage(val rx: Long = 0, val tx: Long = 0, val millis: Long = 0) {
     operator fun plus(other: Usage) = Usage(rx + other.rx, tx + other.tx, millis + other.millis)
 }

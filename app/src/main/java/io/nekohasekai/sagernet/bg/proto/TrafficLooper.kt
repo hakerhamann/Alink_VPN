@@ -40,6 +40,7 @@ class TrafficLooper(val data: BaseService.Data, private val sc: CoroutineScope) 
         UsageHistory.totals,
     )
     private var job: Job? = null
+    private var appJob: Job? = null
     private val stateMutex = Mutex()
     private var trafficUpdater: TrafficUpdater? = null
     private val profiles = LinkedHashMap<Long, ProfileTraffic>()
@@ -118,6 +119,21 @@ class TrafficLooper(val data: BaseService.Data, private val sc: CoroutineScope) 
     fun start() {
         ProfileManager.addCreditListener(credits)
         job = sc.launch { loop() }
+        val proxy = data.proxy ?: return
+        val feed = proxy.journalFeed ?: return
+        val traffic = AppTraffic(proxy.trafficMap.keys + CoreConfig.TAG_PROXY, UsageHistory.totals)
+        appJob = sc.launch(Dispatchers.IO) {
+            while (isActive) {
+                feed.sample(traffic)
+                UsageHistory.checkpoint()
+                delay(if (data.notification?.screenOn?.value == false) 10_000L else 2_000L)
+            }
+        }
+    }
+
+    suspend fun stopAppSampling() {
+        appJob?.cancelAndJoin()
+        appJob = null
     }
 
     suspend fun resetTraffic(profileIds: LongArray) {

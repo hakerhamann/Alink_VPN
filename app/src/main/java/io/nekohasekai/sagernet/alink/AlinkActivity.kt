@@ -76,7 +76,9 @@ import io.nekohasekai.sagernet.ui.VpnAuthActivity
 import io.nekohasekai.sagernet.update.UpdateChecker
 import io.nekohasekai.sagernet.update.UpdateActivity
 import io.nekohasekai.sagernet.update.UpdateDownload
+import io.nekohasekai.sagernet.update.UpdateNotifications
 import io.nekohasekai.sagernet.update.UpdateScheduler
+import io.nekohasekai.sagernet.utils.PlatformNotifications
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -446,6 +448,7 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
 
     override fun onResume() {
         super.onResume()
+        if (page == Page.NOTIFICATIONS) redrawInPlace()
         updateTunnel()
     }
 
@@ -699,6 +702,30 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
 
     private fun drawNotifications(): Unit = with(zen) {
         body.add(notificationsCard(), 18)
+        val activity = this@AlinkActivity
+        val manager = activity.getSystemService(android.app.NotificationManager::class.java) ?: return@with
+        val allowed = manager.areNotificationsEnabled()
+        fun channel(id: String, title: Int, hint: Int = R.string.notice_channel_hint) {
+            val current = manager.getNotificationChannel(id) ?: return
+            body.add(card(getString(title), getString(hint), AlinkIcon.BELL,
+                toggle = allowed && current.importance != android.app.NotificationManager.IMPORTANCE_NONE,
+                enabled = allowed,
+            ) {
+                runCatching {
+                    startActivity(Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                        .putExtra(Settings.EXTRA_CHANNEL_ID, id))
+                }.onFailure { openSystem(Settings.ACTION_APP_NOTIFICATION_SETTINGS) }
+            }, 10)
+        }
+        channel("service-vpn", R.string.notice_status, R.string.notice_status_hint)
+        channel(PlatformNotifications.CHANNEL_WARNINGS, R.string.channel_warnings)
+        channel("service-subscription", R.string.service_subscription)
+        channel("connection-test", R.string.connection_test)
+        if (BuildConfig.IN_APP_UPDATER) {
+            UpdateNotifications.ensureChannel(activity)
+            channel(UpdateNotifications.CHANNEL, R.string.update_notification_channel)
+        }
     }
 
     private fun journalLink() = zen.card(
@@ -839,7 +866,9 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
             }
             val history = if (panel != null) runCatching {
                 statsService?.protocolUsage()?.takeIf { it.isNotEmpty() }?.let {
-                    io.nekohasekai.sagernet.bg.ProtocolTotals.decode(it)
+                    val rows = io.nekohasekai.sagernet.bg.ProtocolTotals.decode(it)
+                    panel.resolveLabels(rows.keys)
+                    rows
                 }
             }.getOrNull() else null
             Triple(local, samples, history)
@@ -1239,7 +1268,7 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
                     @Suppress("DEPRECATION")
                     packageManager.getInstalledApplications(0).filter { it.packageName in installed }
                         .map { it.packageName to it.loadLabel(packageManager).toString() }
-                        .sortedWith(compareBy({ it.second.lowercase() }, { it.first })) to AlinkRouting.installedBrowsers()
+                        .sortedWith(compareBy({ it.second.lowercase() }, { it.first })) to AlinkRouting.installedBrowsers(installed)
                 }
                 apps = installedApps
                 browsers = installedBrowsers

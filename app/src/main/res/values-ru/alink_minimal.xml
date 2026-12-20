@@ -52,7 +52,7 @@
     <string name="alink_probe_wait">Проверяется</string>
     <string name="alink_probe_missing">Нет результата</string>
     <string name="alink_start_subscribe">Добавить подписку</string>
-    <string name="alink_start_auto">ALink подберёт сервер и протокол. Вы можете сменить их вручную и выбрать приложения для VPN.</string>
+    <string name="alink_start_auto">ALink автоматически выберет подключение из группы «Универсальные». Вы можете сменить их вручную и выбрать приложения для VPN.</string>
     <string name="alink_start_permissions">Разрешения можно дать сейчас или при первом подключении.</string>
     <string name="alink_source_name">Название подписки (необязательно)</string>
     <string name="alink_source_default">По умолчанию — имя сайта</string>

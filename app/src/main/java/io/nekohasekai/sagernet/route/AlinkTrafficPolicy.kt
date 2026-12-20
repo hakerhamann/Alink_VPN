@@ -24,6 +24,14 @@ internal object AlinkGlobalApps {
     )
 }
 
+// Android may return only the default browser for a generic web intent.
+internal val chromePackages = setOf(
+    "com.android.chrome", "com.chrome.beta", "com.chrome.dev", "com.chrome.canary",
+)
+
+internal fun browserSelection(resolved: Set<String>, installed: Set<String>) =
+    (resolved + chromePackages).intersect(installed)
+
 /** A delta from the built-in selection. Keep explicit choices even if an app is removed or defaults change. */
 internal object AlinkSmartOverrides {
     fun apply(defaults: Set<String>, overrides: List<String>): Set<String> = defaults.toMutableSet().apply {
@@ -57,6 +65,18 @@ data class AlinkTrafficPlan(
             package_name.addAll(browsers.sorted())
             domain_suffix.addAll(browserDirectSuffixes)
         })
+        // Keep the direct exceptions above. On tunnels without reliable QUIC, signal Chrome
+        // immediately so it can retry over TLS/TCP through the normal proxy route.
+        val chrome = browsers.intersect(chromePackages)
+        if (mode == AlinkTrafficMode.AUTO && chrome.isNotEmpty()) {
+            route.rules.add(RouteRule().apply {
+                action = "reject"
+                no_drop = true
+                package_name.addAll(chrome.sorted())
+                network = "udp"
+                port.add("443")
+            })
+        }
     }
 
     companion object {

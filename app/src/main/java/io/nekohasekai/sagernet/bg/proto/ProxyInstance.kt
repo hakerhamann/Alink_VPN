@@ -72,6 +72,8 @@ class ProxyInstance(profile: ProxyEntity, var service: BaseService.Interface? = 
     }
 
     override fun close() {
+        // Stop authenticated loopback requests before the core releases its port.
+        runBlocking { looper?.stopAppSampling() }
         var closeError: Throwable? = null
         try {
             AutoSelectorRuntime.onClosed(this)

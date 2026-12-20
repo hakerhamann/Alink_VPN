@@ -3,11 +3,35 @@ package io.nekohasekai.sagernet.alink
 import io.nekohasekai.sagernet.bg.ProtocolSession
 import io.nekohasekai.sagernet.bg.ProtocolTotals
 import io.nekohasekai.sagernet.bg.Usage
+import io.nekohasekai.sagernet.bg.proto.AppTraffic
+import org.json.JSONArray
+import org.json.JSONObject
 import java.time.Instant
 import org.junit.Assert.*
 import org.junit.Test
 
 class ProtocolUsageTest {
+    @Test fun appTrafficUsesDeltasAcrossConcurrentConnectionsAndIgnoresDirectTraffic() {
+        val totals = ProtocolTotals()
+        val traffic = AppTraffic(setOf("proxy", "pool-1"), totals)
+        fun row(id: String, bytes: Long, exit: String = "proxy", owner: String = "example.app:worker (123)",
+                inbound: String = "tun/tun-in") = JSONObject()
+            .put("id", id).put("download", bytes).put("upload", bytes / 2)
+            .put("metadata", JSONObject().put("type", inbound).put("processPath", owner))
+            .put("chains", JSONArray().put(exit))
+        totals.add("trojan", Usage(99, 3))
+        val first = JSONArray().put(row("a", 100)).put(row("b", 50, "pool-1"))
+            .put(row("c", 100, "direct")).put(row("d", 100, owner = "123"))
+            .put(row("e", 100, inbound = "mixed/mixed-in"))
+        traffic.sample(first)
+        traffic.sample(first)
+        traffic.sample(JSONArray().put(row("a", 140)).put(row("a", 140)).put(row("f", 10, owner = "other.app")))
+        traffic.sample(JSONArray())
+        val rows = ProtocolTotals.decode(totals.encode())
+        assertEquals(mapOf("app:example.app" to Usage(190, 95), "app:other.app" to Usage(10, 5),
+            "trojan" to Usage(99, 3)), rows)
+    }
+
     @Test fun selectorSwitchesAndParallelTrafficDoNotMultiplyElapsedTime() {
         val totals = ProtocolTotals()
         val session = ProtocolSession(mapOf("pool-0" to "trojan", "pool-1" to "vless"), totals)
@@ -42,6 +66,8 @@ class ProtocolUsageTest {
 
     @Test fun stableReleaseCatalogIsChronologicalAndUnique() {
         val versions = ZenUpdateHistory.releases
+        assertEquals("0.10.21", versions.first().version)
+        assertEquals("2026-12-20T01:37:47Z", versions.first().published)
         assertEquals(versions.size, versions.distinctBy { it.version }.size)
         assertTrue(versions.zipWithNext().all { (a, b) -> Instant.parse(a.published) > Instant.parse(b.published) })
     }

@@ -6,6 +6,7 @@ import android.view.View
 import android.widget.LinearLayout
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.bg.Usage
+import io.nekohasekai.sagernet.bg.proto.AppTraffic
 import io.nekohasekai.sagernet.outbound.OutboundFactory
 
 internal class ZenStatsPanel(
@@ -56,7 +57,56 @@ internal class ZenStatsPanel(
         }
     }
 
-    fun renderHistory(rows: Map<String, Usage>) = with(zen) {
+    private val applications = zen.column()
+    private val appRows = mutableMapOf<String, android.widget.TextView>()
+    private var lastApps = emptyMap<String, Usage>()
+
+    private val names = mutableMapOf<String, String>()
+    private val noApps = zen.text(context.getString(R.string.usage_missing), 14, ZenPalette.secondary)
+
+    // Called on the stats reader's IO dispatcher before rendering this snapshot.
+    @Suppress("DEPRECATION")
+    fun resolveLabels(keys: Set<String>) {
+        val pm = context.packageManager
+        for (key in keys) {
+            if (!key.startsWith(AppTraffic.PREFIX)) continue
+            val pkg = key.removePrefix(AppTraffic.PREFIX)
+            names.getOrPut(pkg) {
+                runCatching { pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg)
+            }
+        }
+    }
+
+    private fun renderApps(rows: Map<String, Usage>) = with(zen) {
+        noApps.visibility = if (rows.isEmpty()) View.VISIBLE else View.GONE
+        if (appRows.keys != rows.keys) {
+            applications.removeAllViews()
+            appRows.clear()
+            for ((key, _) in rows.entries.sortedByDescending { it.value.rx + it.value.tx }) {
+                val pkg = key.removePrefix(AppTraffic.PREFIX)
+                val name = names[pkg] ?: pkg
+                applications.add(cardContainer().apply {
+                    add(label(name))
+                    if (name != pkg) add(text(pkg, 12, ZenPalette.secondary), 2)
+                    val amounts = text("", 14, strong = true)
+                    appRows[key] = amounts
+                    add(amounts, 8)
+                }, 8)
+            }
+            lastApps = emptyMap()
+        }
+        fun size(bytes: Long) = Formatter.formatShortFileSize(context, bytes)
+        for ((key, usage) in rows) {
+            if (lastApps[key] == usage) continue
+            appRows.getValue(key).text = context.getString(R.string.usage_app_bytes,
+                size(usage.rx + usage.tx), size(usage.rx), size(usage.tx))
+        }
+        lastApps = rows
+    }
+
+    fun renderHistory(snapshot: Map<String, Usage>) = with(zen) {
+        renderApps(snapshot.filterKeys { it.startsWith(AppTraffic.PREFIX) })
+        val rows = snapshot.filterKeys { !it.startsWith(AppTraffic.PREFIX) }
         if (previous == rows) return@with
         if (previous?.keys != rows.keys) {
             history.removeAllViews()
@@ -93,6 +143,11 @@ internal class ZenStatsPanel(
             }, 18)
             history.add(text(context.getString(R.string.usage_wait), 13, ZenPalette.secondary), 12)
             body.add(history, 6)
+            body.add(label(context.getString(R.string.usage_apps)), 18)
+            body.add(text(context.getString(R.string.usage_apps_note), 12, ZenPalette.secondary), 8)
+            noApps.visibility = View.GONE
+            body.add(noApps, 8)
+            body.add(applications, 4)
         }
     }
 

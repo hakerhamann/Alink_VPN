@@ -9,6 +9,7 @@ import io.nekohasekai.sagernet.outbound.json.JsonObject
 import io.nekohasekai.sagernet.outbound.types.Socks
 import io.nekohasekai.sagernet.route.RuleSetCatalog
 import io.nekohasekai.sagernet.route.RuleSets
+import io.nekohasekai.sagernet.route.browserSelection
 import io.nekohasekai.sagernet.route.AlinkGlobalApps
 import io.nekohasekai.sagernet.route.AlinkSmartOverrides
 import io.nekohasekai.sagernet.route.AlinkTrafficMode
@@ -21,6 +22,34 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class AlinkPolicyTest {
+    @Test
+    fun chromeIsSelectedWhenOnlyFirefoxResolvesAndOverridesStillWin() {
+        val chrome = "com.android.chrome"
+        val firefox = "org.mozilla.firefox"
+        val installed = setOf(chrome, firefox, "example.other")
+        val browsers = browserSelection(setOf(firefox), installed)
+        assertEquals(setOf(chrome, firefox), browsers)
+        fun plan(mode: AlinkTrafficMode, overrides: List<String> = emptyList()) =
+            AlinkTrafficPlan.create(mode, emptySet(), browsers, setOf(chrome), overrides, installed)
+        val auto = plan(AlinkTrafficMode.AUTO)
+        assertEquals(browsers, auto.packages)
+        val rules = RouteProfile().also(auto::applyBrowserRules).rules
+        assertEquals(2, rules.size)
+        assertEquals(OutboundIds.DIRECT, rules.first().outbound_id)
+        val reject = rules.last().toConfigJson(null)
+        assertEquals("reject", reject.string("action"))
+        assertEquals("udp", reject.string("network"))
+        assertEquals(443, (reject.array("port").single() as Number).toInt())
+        assertTrue(reject.bool("no_drop"))
+        assertEquals(listOf(chrome), reject.array("package_name").strings())
+        assertFalse(reject.contains("outbound"))
+        val excluded = plan(AlinkTrafficMode.AUTO, listOf("-$chrome"))
+        assertEquals(setOf(firefox), excluded.packages)
+        for (other in listOf(excluded, plan(AlinkTrafficMode.FULL), plan(AlinkTrafficMode.MANUAL), plan(AlinkTrafficMode.DOMAIN))) {
+            assertFalse(RouteProfile().also(other::applyBrowserRules).rules.any { it.action == "reject" })
+        }
+    }
+
     @Test
     fun smartIncludesInstalledApprovedAppsAndBrowsers() {
         val plan = AlinkTrafficPlan.create(AlinkTrafficMode.AUTO, AlinkGlobalApps.packages + "example.browser",
@@ -57,7 +86,7 @@ class AlinkPolicyTest {
     @Test
     fun browserModeRoutesRussianDomainsAndDnsDirectly() {
         val plan = AlinkTrafficPlan.create(AlinkTrafficMode.AUTO, setOf("example.approved"),
-            setOf("example.browser"), emptySet(), emptyList(), setOf("example.approved", "example.browser"))
+            setOf("com.android.chrome"), emptySet(), emptyList(), setOf("example.approved", "com.android.chrome"))
         val route = RouteProfile().also(plan::applyBrowserRules)
         val direct = setOf(".ru", ".su", ".xn--p1ai", "yastatic.net", "yandex.net", "ozonusercontent.com")
         assertEquals(direct, plan.browserDirectSuffixes.toSet())
@@ -85,7 +114,12 @@ class AlinkPolicyTest {
         val rules = json.obj("route").array("rules").filterIsInstance<JsonObject>()
         val split = rules.single { it.string("outbound") == "direct" }
         assertEquals(direct, split.array("domain_suffix").strings().toSet())
-        assertEquals(listOf("example.browser"), split.array("package_name").strings())
+        assertEquals(listOf("com.android.chrome"), split.array("package_name").strings())
+        val chromeReject = rules.single { it.string("action") == "reject" &&
+            it.array("package_name").strings() == listOf("com.android.chrome") }
+        assertTrue(rules.indexOf(chromeReject) > rules.indexOf(split))
+        assertEquals("udp", chromeReject.string("network"))
+        assertTrue(chromeReject.bool("no_drop"))
     }
 
     @Test

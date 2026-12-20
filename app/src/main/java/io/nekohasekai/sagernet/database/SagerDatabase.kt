@@ -213,6 +213,12 @@ abstract class SagerDatabase : RoomDatabase() {
         private val callback = object : RoomDatabase.Callback() {
             override fun onCreate(db: SupportSQLiteDatabase) {
                 insertDefaultGroup(db)
+                // Seed only new databases. Upgrades may rely on the previous implicit defaults.
+                db.execSQL(
+                    """INSERT OR IGNORE INTO settings (`key`, `value`) VALUES
+                       ('alink_automatic', 'true'), ('alink_server_group', 'MAIN'),
+                       ('alink_traffic_mode', 'AUTO'), ('alink_probe_seconds', '60')"""
+                )
             }
         }
 

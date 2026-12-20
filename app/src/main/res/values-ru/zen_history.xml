@@ -1,4 +1,11 @@
 <resources>
+    <string name="notice_status">Состояние VPN в шторке</string>
+    <string name="notice_status_hint">Отключите этот канал в Android, чтобы скрыть уведомление ALink. Системный значок VPN может остаться.</string>
+    <string name="notice_channel_hint">Настроить канал в Android</string>
+    <string name="usage_apps">По приложениям</string>
+    <string name="usage_apps_note">Оценка с версии 0.10.22 по активным VPN-соединениям. Короткие соединения и трафик без определённого приложения могут не учитываться.</string>
+    <string name="usage_app_bytes">Всего %1$s   ↓ %2$s   ↑ %3$s</string>
+    <string name="updates_v22">Обновлены правила Chrome. При первой установке включены автовыбор из «Универсальных», автоматическая маршрутизация и проверка пинга раз в минуту. Добавлены отдельные настройки уведомлений, ежечасная проверка версий и статистика VPN по приложениям.</string>
     <string name="zen_active_group">Группа · %1$s</string>
     <string name="usage_all">За всё время</string>
     <string name="usage_protocols">По протоколам</string>

@@ -34,7 +34,7 @@
     <string name="alink_ref_appearance">Оформление</string>
     <string name="alink_ref_dark">Тёмная тема</string>
     <string name="alink_ref_notifications">Уведомления</string>
-    <string name="alink_ref_notices_hint">Статус и важные события</string>
+    <string name="alink_ref_notices_hint">Общее разрешение для всех уведомлений</string>
     <string name="alink_ref_required_permissions">Необходимые разрешения</string>
     <string name="alink_ref_permission_details">Android запрашивает доступ при использовании функций.</string>
     <string name="alink_ref_permission_vpn">VPN-подключение</string>
@@ -111,7 +111,7 @@
     <string name="alink_ref_expert_log_hint">Состояние туннеля и последняя проверка</string>
     <string name="alink_ref_updates">Обновление приложения</string>
     <string name="alink_ref_update_auto">Автообновление</string>
-    <string name="alink_ref_update_auto_hint">Проверять новые версии в фоне каждые 6 часов, когда есть интернет.</string>
+    <string name="alink_ref_update_auto_hint">Проверять новые версии в фоне раз в час, когда есть интернет.</string>
     <string name="alink_ref_update_prefetch">Загружать автоматически</string>
     <string name="alink_ref_update_prefetch_hint">Загружать и проверять APK в фоне, в том числе по мобильной сети. Установку подтверждаете вы.</string>
     <string name="alink_ref_update_channel_ready">Приватный HTTPS-канал настроен</string>

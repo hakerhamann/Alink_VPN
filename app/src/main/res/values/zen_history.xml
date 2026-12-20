@@ -1,4 +1,11 @@
 <resources>
+    <string name="notice_status">VPN status in the notification shade</string>
+    <string name="notice_status_hint">Turn off this Android channel to hide the ALink notification. Android may still show the VPN icon.</string>
+    <string name="notice_channel_hint">Manage channel in Android</string>
+    <string name="usage_apps">By app</string>
+    <string name="usage_apps_note">Estimated from active VPN connections since 0.10.22. Short connections and traffic without an identified app may be missed.</string>
+    <string name="usage_app_bytes">Total %1$s   ↓ %2$s   ↑ %3$s</string>
+    <string name="updates_v22">Updated Chrome rules. New installs use automatic selection from Universal, automatic routing and one-minute latency checks. Added separate notification controls, hourly update checks and VPN statistics by app.</string>
     <string name="zen_active_group">Group · %1$s</string>
     <string name="usage_all">All time</string>
     <string name="usage_protocols">By protocol</string>

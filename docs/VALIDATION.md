@@ -44,6 +44,20 @@
 - A separate emulator retained two fixture profile IDs and a saved preference after an adb upgrade from 0.10.19. Verified launch of code 38000 and the quota, expiry and protocol breakdown on a synthetic card. System and 0.10.19 ANRs occurred during emulator boot before installing the candidate. The card was checked again after dismissing system alerts. No physical phone, live routes or YouTube playback were tested.
 - Anonymous downloads from GitHub Releases matched the signed manifest and three local APKs byte for byte. Verified ECDSA, signing certificates and SHA-256.
 
+## 0.10.21 · b174c1e
+
+- Прошёл 61 тест JVM и Android Lint Vital. Установка подписанного APK через adb поверх 0.10.20 на Android 8.0 x86_64 сохранила идентификаторы двух профилей и настройку автовыбора. До обновления на загруженном эмуляторе зависали System UI и фоновый процесс 0.10.20.
+- Два прогона на 39000 подтвердили показ группы на главной, сворачивание и раскрытие «Универсальных» при изменении результата между нажатием и отпусканием, записи журнала и отступы между кнопками. Состояния проверки и загрузки имитировались.
+- Из сохранённых счётчиков перенесены 60 МиБ Trojan и 116 МиБ VLESS. Экран показал 63 и 122 МБ после округления. Учёт времени начался с нуля. Переключение протоколов и параллельный трафик проверены тестами JVM. Физический телефон и рабочий VPN не проверялись.
+- Стабильный канал GitHub Releases без авторизации вернул манифест 0.10.21 и три APK. Проверены ECDSA, сертификаты, SHA-256 и побайтное совпадение с локальными файлами.
+
+### Verification
+
+- All 61 JVM tests and Android Lint Vital passed. The signed adb upgrade from 0.10.20 on Android 8.0 x86_64 retained two fixture profile IDs and a saved auto selection preference. System UI and the 0.10.20 background process stalled on the busy emulator before the upgrade.
+- Two runs on code 39000 verified the group on Home, collapsing and expanding Universal during a probe event between touch down and release, release history entries and button spacing. Probe and download states were simulated.
+- The migrated 60 MiB Trojan and 116 MiB VLESS counters displayed as 63 and 122 MB after rounding. Connection time started at zero. JVM tests covered switching protocols and parallel traffic. No physical phone or live VPN was tested.
+- Anonymous downloads of the stable 0.10.21 manifest and three APKs matched local files byte for byte. Verified ECDSA, APK certificates and SHA-256.
+
 ## 0.10.22 · проверка исходников до сборки / pre-build checks
 
 - База v0.10.21, b174c1e9. В SQLite проверены четыре начальные настройки и сохранение заданного значения при повторном выполнении INSERT OR IGNORE. Проверены XML, соответствие новых строк RU/EN и аргументов форматирования, история выпусков, версия и часовой интервал в коде.

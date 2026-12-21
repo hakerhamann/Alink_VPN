@@ -103,7 +103,7 @@ object CoreConfigs {
             inboundAddress = "127.0.0.1",
             adblockEnable = DataStore.adblockEnable,
             ntpEnabled = false,
-            logLevel = "debug",
+            logLevel = "error",
             clashApiEnabled = journalPort > 0 && journalSecret.isNotEmpty(),
             clashApiListen = "127.0.0.1",
             clashApiPort = journalPort,

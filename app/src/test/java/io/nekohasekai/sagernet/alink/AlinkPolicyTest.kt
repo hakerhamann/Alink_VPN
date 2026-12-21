@@ -38,7 +38,7 @@ class AlinkPolicyTest {
         assertEquals(browsers, auto.packages)
         val rules = RouteProfile().also(auto::applyBrowserRules).rules
         assertEquals(2, rules.size)
-        assertEquals(OutboundIds.DIRECT, rules.first().outbound_id)
+        assertEquals(OutboundIds.PROXY, rules.first().outbound_id)
         val reject = rules.last().toConfigJson(null)
         assertEquals("reject", reject.string("action"))
         assertEquals("udp", reject.string("network"))
@@ -67,11 +67,25 @@ class AlinkPolicyTest {
         val rules = RouteProfile().also(plan::applyBrowserRules).rules
         assertEquals(found - "com.android.chrome" - "com.opera.browser", plan.packages)
         assertEquals(plan.packages, rules.first().package_name.toSet())
-        assertEquals(OutboundIds.DIRECT, rules.first().outbound_id)
+        assertEquals(OutboundIds.PROXY, rules.first().outbound_id)
         assertEquals(setOf("com.chrome.beta"), rules.last().package_name.toSet())
         assertEquals("reject", rules.last().action)
         assertEquals("udp", rules.last().network)
         assertEquals(listOf("443"), rules.last().port.toList())
+    }
+
+    @Test
+    fun siteBoundariesAndScopedQuic() {
+        val sites = io.nekohasekai.sagernet.route.BrowserSites
+        for (domain in listOf("ESIA.GOSUSLUGI.RU.", "vk.com", "ozon.ru","i.yastatic.net","kinopoisk.ru","cdn.wbstatic.net"))
+            assertEquals("RU", sites.expected(domain))
+        for (domain in listOf("web.telegram.org","i.ytimg.com","r1.googlevideo.com","cdninstagram.com","api.openai.com","chatgpt.com","media.discordapp.net"))
+            assertEquals("GLOBAL", sites.expected(domain))
+        for (domain in listOf("notvk.com","ozon.ru.example","fakechatgpt.com","unknown.test"))
+            assertNull(sites.expected(domain))
+        val profile = RouteProfile()
+        AlinkTrafficPlan(AlinkTrafficMode.AUTO, browsers = setOf("com.android.chrome")).applyBrowserRules(profile)
+        assertEquals(sites.global, profile.rules.last().domain_suffix.toList())
     }
 
     @Test
@@ -108,12 +122,13 @@ class AlinkPolicyTest {
     }
 
     @Test
-    fun browserModeRoutesRussianDomainsAndDnsDirectly() {
+    fun autoUsesProtectedDnsAndNoDirectBrowserFallback() {
         val plan = AlinkTrafficPlan.create(AlinkTrafficMode.AUTO, setOf("example.approved"),
             setOf("com.android.chrome"), emptySet(), emptyList(), setOf("example.approved", "com.android.chrome"))
         val route = RouteProfile().also(plan::applyBrowserRules)
         val direct = setOf(".ru", ".su", ".xn--p1ai", "yastatic.net", "yandex.net", "ozonusercontent.com")
-        assertEquals(direct, plan.browserDirectSuffixes.toSet())
+        assertTrue(plan.browserDirectSuffixes.isEmpty())
+        assertEquals(direct, plan.copy(mode = AlinkTrafficMode.DOMAIN).browserDirectSuffixes.toSet())
         assertTrue(route.directSites().isEmpty())
         assertTrue(RouteProfile().also(AlinkTrafficPlan(AlinkTrafficMode.MANUAL, plan.packages)::applyBrowserRules).rules.isEmpty())
         val profile = Socks().apply {
@@ -134,10 +149,11 @@ class AlinkPolicyTest {
         assertEquals("proxy", json.obj("route").string("final"))
         val dns = json.obj("dns").array("rules").filterIsInstance<JsonObject>()
         assertEquals("dns-remote", dns.last().string("server"))
-        assertTrue(dns.any { it.string("server") == "dns-direct" && it.array("domain_suffix").strings().toSet() == direct })
+        assertFalse(dns.any { it.string("server") == "dns-direct" && it.array("domain_suffix").strings().any { s -> s in direct } })
         val rules = json.obj("route").array("rules").filterIsInstance<JsonObject>()
-        val split = rules.single { it.string("outbound") == "direct" }
-        assertEquals(direct, split.array("domain_suffix").strings().toSet())
+        assertFalse(rules.any { it.string("outbound") == "direct" && it.contains("package_name") })
+        val split = rules.single { it.string("outbound") == "proxy" && it.contains("package_name") }
+        assertTrue("ru" in split.array("domain_suffix").strings())
         assertEquals(listOf("com.android.chrome"), split.array("package_name").strings())
         val chromeReject = rules.single { it.string("action") == "reject" &&
             it.array("package_name").strings() == listOf("com.android.chrome") }

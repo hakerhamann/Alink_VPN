@@ -1,6 +1,9 @@
 package io.nekohasekai.sagernet.bg
 
 import android.app.Service
+import kotlinx.coroutines.*
+import io.nekohasekai.sagernet.route.AlinkRouting
+import io.nekohasekai.sagernet.route.AlinkTrafficMode
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.IpPrefix
@@ -31,6 +34,38 @@ class VpnService : BaseVpnService(),
         const val PRIVATE_VLAN6_CLIENT = "fdfe:dcba:9876::1"
         const val PRIVATE_VLAN6_ROUTER = "fdfe:dcba:9876::2"
 
+    }
+
+    private val packageScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var refresh: Job? = null
+    @Volatile private var applied = emptySet<String>()
+    private val packageChanges = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context, intent: Intent) {
+            if (intent.action == Intent.ACTION_PACKAGE_REMOVED &&
+                intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)) return
+            refresh?.cancel()
+            refresh = packageScope.launch {
+                delay(700)
+                while (data.state == BaseService.State.Connecting) delay(500)
+                if (!data.state.connected) return@launch
+                val next = withContext(Dispatchers.IO) { runCatching { AlinkRouting.trafficPlan() }.getOrNull() }
+                    ?: return@launch
+                if (data.state.connected && next.canStart &&
+                    (next.mode == AlinkTrafficMode.AUTO || next.mode == AlinkTrafficMode.DOMAIN) &&
+                    next.packages != applied) reload()
+            }
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        androidx.core.content.ContextCompat.registerReceiver(this, packageChanges, android.content.IntentFilter().apply {
+            addAction(Intent.ACTION_PACKAGE_ADDED)
+            addAction(Intent.ACTION_PACKAGE_CHANGED)
+            addAction(Intent.ACTION_PACKAGE_REMOVED)
+            addAction(Intent.ACTION_PACKAGE_REPLACED)
+            addDataScheme("package")
+        }, androidx.core.content.ContextCompat.RECEIVER_EXPORTED)
     }
 
     var conn: ParcelFileDescriptor? = null
@@ -97,6 +132,15 @@ class VpnService : BaseVpnService(),
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // Meet the Android foreground deadline before opening the database or loading the core.
+        if (data.notification == null) {
+            val startup = android.app.Notification.Builder(this, "service-vpn")
+                .setSmallIcon(R.drawable.ic_alink_status).setContentTitle(getString(R.string.app_name))
+                .setOngoing(true).setOnlyAlertOnce(true).build()
+            if (Build.VERSION.SDK_INT >= 34) startForeground(ServiceNotification.notificationId, startup,
+                android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED)
+            else startForeground(ServiceNotification.notificationId, startup)
+        }
         if (DataStore.serviceMode != Key.MODE_VPN) DataStore.serviceMode = Key.MODE_VPN
         if (prepare(this) == null) return super<BaseService.Interface>.onStartCommand(intent, flags, startId)
         // Started as a foreground service: stopping before startForeground crashes the process (see startProxy).
@@ -163,11 +207,13 @@ class VpnService : BaseVpnService(),
         // Without the mixed inbound the app's own proxied requests (subscriptions, downloads) count on the tun
         // carrying them, so the per-app lists never leave this app outside (HTTPRequestHelper RequestUsesMixedInbound).
         val keepSelf = DataStore.mixedInboundDisabled
+        val included = mutableSetOf<String>()
         val includePackage = options.getIncludePackage()
         if (includePackage.hasNext()) {
             val added = includePackage.toList().count {
                 try {
                     builder.addAllowedApplication(it)
+                    included.add(it)
                     true
                 } catch (_: PackageManager.NameNotFoundException) {
                     false
@@ -203,6 +249,7 @@ class VpnService : BaseVpnService(),
         val connection = builder.establish() ?: throw NullConnectionException()
         val previous = conn
         conn = connection
+        applied = included.toSet()
         previous?.close()
         return connection.fd
     }
@@ -220,6 +267,8 @@ class VpnService : BaseVpnService(),
     override fun onRevoke() = stopRunner()
 
     override fun onDestroy() {
+        packageScope.cancel()
+        unregisterReceiver(packageChanges)
         DataStore.vpnService = null
         runCatching { releaseTraffic() }
         super.onDestroy()

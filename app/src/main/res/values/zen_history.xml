@@ -28,4 +28,9 @@
     <string name="updates_v14">Moved statistics, logs and support to Settings. Simplified Home, subscriptions and server checks.</string>
     <string name="updates_v13">Fixed update button contrast on light backgrounds.</string>
     <string name="updates_v12">Updates via GitHub Releases without a token or manual URL. Custom addresses are retained.</string>
+    <string name="updates_v23">Protected browser routing, app discovery and site checks.</string>
+    <string name="unexpected_exit">IP differs from the configured exit</string>
+    <string name="site_check">Expected exit %1$s. HTTPS only, site exit country not measured.</string>
+    <string name="check_failed">Check unavailable</string>
+    <string name="ms_short">ms</string>
 </resources>

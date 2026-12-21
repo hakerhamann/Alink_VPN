@@ -1,5 +1,10 @@
 # Изменения
 
+## 0.10.23 · тестовая сборка / test build
+
+- В AUTO российские сайты и DNS остаются в туннеле. Обновляется набор приложений, добавлена проверка HTTPS. Выход зависит от правил сервера.
+- AUTO keeps Russian sites and DNS in the tunnel. Updated app discovery and added HTTPS checks. Exit selection depends on the server.
+
 ## 0.10.22
 
 - ALink ищет установленные браузеры по обработчикам HTTP и HTTPS и системной категории браузера. Для популярных браузеров дополнительно сверяет имя пакета. Для сайтов за VPN блокируется UDP/443 в Chrome, чтобы браузер мог повторить запрос по TCP.

@@ -203,9 +203,9 @@ internal object AlinkHealth {
             ?: return Probe(ok = false, millis = 0)
         val response = httpGet(endpoint.toString(), HttpGetOptions(useProxy = true, maxBytes = 4096, allowRedirects = false))
         val body = if (response.ok) response.data.toString(Charsets.UTF_8) else ""
-        val matchedIp = ipv4(body, trace)?.takeIf { it == expected }
-        return Probe(matchedIp != null, SystemClock.elapsedRealtime() - start,
-            if (matchedIp != null && trace) traceCountry(body) else null, matchedIp)
+        val observed = ipv4(body, trace)
+        return Probe(observed != null && observed == expected, SystemClock.elapsedRealtime() - start,
+            if (observed != null && trace) traceCountry(body) else null, observed)
     }
 
     fun traceCountry(body: String): String? =

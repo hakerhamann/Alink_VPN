@@ -63,25 +63,26 @@ data class AlinkTrafficPlan(
     val canStart: Boolean get() = !restricted || packages.isNotEmpty()
 
     internal val browserDirectSuffixes: List<String>
-        get() = if (browsers.isEmpty()) emptyList() else listOf(
+        get() = if (mode != AlinkTrafficMode.DOMAIN || browsers.isEmpty()) emptyList() else listOf(
             ".ru", ".su", ".xn--p1ai", "yastatic.net", "yandex.net", "ozonusercontent.com",
         )
 
     internal fun applyBrowserRules(route: RouteProfile) {
         if (browsers.isEmpty()) return
+        // In AUTO even Russian sites must enter the dual-exit VPN. The physical
+        // network may be abroad. Only the explicit legacy DOMAIN mode uses DIRECT.
         route.rules.add(RouteRule().apply {
-            outbound_id = OutboundIds.DIRECT
+            outbound_id = if (mode == AlinkTrafficMode.DOMAIN) OutboundIds.DIRECT else OutboundIds.PROXY
             package_name.addAll(browsers.sorted())
-            domain_suffix.addAll(browserDirectSuffixes)
+            domain_suffix.addAll(if (mode == AlinkTrafficMode.DOMAIN) browserDirectSuffixes else BrowserSites.ru)
         })
-        // Keep the direct exceptions above. On tunnels without reliable QUIC, signal Chrome
-        // immediately so it can retry over TLS/TCP through the normal proxy route.
         val chrome = browsers.intersect(chromePackages)
         if (mode == AlinkTrafficMode.AUTO && chrome.isNotEmpty()) {
             route.rules.add(RouteRule().apply {
                 action = "reject"
                 no_drop = true
                 package_name.addAll(chrome.sorted())
+                domain_suffix.addAll(BrowserSites.global)
                 network = "udp"
                 port.add("443")
             })

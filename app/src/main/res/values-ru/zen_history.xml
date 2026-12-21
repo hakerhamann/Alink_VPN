@@ -28,4 +28,9 @@
     <string name="updates_v14">Статистика, журнал и поддержка перенесены в настройки. Упрощены главный экран, подписки и запуск проверки серверов.</string>
     <string name="updates_v13">Исправлена видимость кнопки обновления на светлом фоне.</string>
     <string name="updates_v12">Обновления из GitHub Releases без токена и ручного ввода ссылки. Сохранены пользовательские адреса.</string>
+    <string name="updates_v23">Защищённая маршрутизация браузеров, обновление списка приложений и проверка сайтов.</string>
+    <string name="unexpected_exit">IP не совпадает с заданным выходом</string>
+    <string name="site_check">Ожидаемый выход %1$s. Проверяется только HTTPS, страна сайта не измерена.</string>
+    <string name="check_failed">Проверка недоступна</string>
+    <string name="ms_short">мс</string>
 </resources>

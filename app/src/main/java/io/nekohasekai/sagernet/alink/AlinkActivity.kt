@@ -919,7 +919,7 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
             if (epoch == directionEpoch && state.connected) {
                 directions[side] = DirectionReading(
                     if (result.ok) DirectionHealth.AVAILABLE else DirectionHealth.UNAVAILABLE,
-                    System.currentTimeMillis(), result.millis, country = result.country ?: previous?.country,
+                    System.currentTimeMillis(), result.millis, country = result.country,
                     exitIp = result.exitIp,
                 )
             }
@@ -938,13 +938,23 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
     private fun showDirection(side: LiquidDirection) = with(zen) {
         val status = text("", 16, strong = true)
         val result = text("", 12, ZenPalette.secondary)
+        val sites = text("", 12, ZenPalette.secondary)
         val check = button(getString(R.string.alink_ref_diagnostics_run), primary = true) {
-            lifecycleScope.launch { checkDirection(side) }
+            lifecycleScope.launch {
+                val epoch = directionEpoch
+                sites.text = ""
+                checkDirection(side)
+                if (state.connected && epoch == directionEpoch) {
+                    val report = BrowserDiagnostics.check(side == LiquidDirection.GLOBAL)
+                    if (state.connected && epoch == directionEpoch) sites.text = report
+                }
+            }
         }
         val content = column().apply {
             setPadding(dp(24), dp(10), dp(24), dp(20))
             add(status, 12)
             add(result, 7)
+            add(sites, 7)
             add(check, 19)
         }
         var title = side.label(directions[side]?.country)
@@ -967,6 +977,12 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
                 if (reading.health == DirectionHealth.AVAILABLE) getString(R.string.liquid_last_probe_ok, time, reading.latency)
                 else getString(R.string.liquid_last_probe_failed, time)
             } else getString(R.string.liquid_probe_description)
+            val id = if (automatic && selector.active) selector.selectedId else selectedId
+            val active = profiles.firstOrNull { it.id == id }
+            result.append("\n" + listOfNotNull(reading?.exitIp, reading?.country,
+                active?.displayName(), active?.displayType()).joinToString(" · "))
+            if (reading?.exitIp != null && reading.health == DirectionHealth.UNAVAILABLE)
+                result.append("\n" + getString(R.string.unexpected_exit))
             check.isEnabled = state.connected && reading?.checking != true
             check.alpha = if (check.isEnabled) 1f else .55f
         }

@@ -67,3 +67,29 @@
 - Based on v0.10.21, b174c1e9. Checked the four initial settings and preservation of an existing override in SQLite, XML parsing, RU/EN format arguments, release history, version and hourly scheduling code.
 - Added JVM coverage for Chrome routing, exclusions, generated rules and app counters. Gradle stopped before tests with UnknownHostException for services.gradle.org. Android SDK and the core were unavailable. APK, lint and device checks remain pending.
 - Before release, test ChatGPT and YouTube playback in Chrome and Firefox, routing exceptions, fresh install and upgrade, notification channels, WorkManager and two-app statistics. Active connection sampling can miss short transfers.
+
+## 0.10.23 — AUTO, Chrome / Firefox
+
+Тестовая сборка 84187ec, код 41000. Публичный канал не менялся.
+В AUTO только выбранные Chrome и Firefox получают прямой маршрут к 31 суффиксу
+из BrowserSites.localServices. Сайт видит адрес сети телефона. За границей это
+может быть иностранный адрес. Приложение не скрывает наличие интерфейса VPN.
+Другие назначения идут в общий профиль с разделением на VPS. Полная серверная
+таблица в проект не входит. Неизвестный SNI не даёт разрешения на DIRECT.
+Скрытый ECH домен, общий IP или повторное использование соединения могут
+сделать отдельный запрос неразличимым. DNS остаётся в туннеле.
+Ручные исключения приложений имеют приоритет.
+
+Release build 84187ec passed all 66 JVM tests and vital lint. The Android 8
+x86_64 emulator upgraded from 40000 to 41000, retained two synthetic profiles
+and AUTO, and detected Firefox 162.0.1 and Chrome 69.0.3497.100.
+The isolated sing-box model used two browser tags and one control tag, 38
+hosts per tag. Of 228 initial TLS/QUIC exchanges, 84 went to the local
+direct receiver, 129 to the profile receiver and 15 Chrome QUIC requests
+were rejected. 114 further TCP probes split the ClientHello after byte 7.
+These tests do not establish actual egress country, HTTP/3 fallback, modern
+Chromium compatibility, leak resistance on network failure, media playback
+or access to production websites. No VPS settings were changed.
+For rollback restore a pre-test emulator snapshot or issue a corrective
+build from 0.10.22 signed with the same certificate and versionCode > 41000.
+Do not uninstall the app to downgrade if profiles must be retained.

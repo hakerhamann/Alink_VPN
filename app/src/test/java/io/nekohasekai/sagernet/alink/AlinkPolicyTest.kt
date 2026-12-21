@@ -54,6 +54,27 @@ class AlinkPolicyTest {
     }
 
     @Test
+    fun automaticSplitIncludesOtherWebHandlersAndRespectsExclusions() {
+        val known = setOf("com.android.chrome", "com.chrome.beta", "org.mozilla.firefox",
+            "com.yandex.browser", "com.sec.android.app.sbrowser", "com.microsoft.emmx",
+            "com.brave.browser", "com.opera.browser", "com.vivaldi.browser", "com.duckduckgo.mobile.android")
+        val installed = known + setOf("test.unknown.browser", "test.app.link")
+        assertEquals(known, browserSelection(setOf("org.mozilla.firefox"), installed))
+        val found = browserSelection(setOf("test.unknown.browser", "test.removed"), installed)
+        assertEquals(known + "test.unknown.browser", found)
+        val plan = AlinkTrafficPlan.create(AlinkTrafficMode.AUTO, emptySet(), found, emptySet(),
+            listOf("-com.android.chrome", "-com.opera.browser"), installed)
+        val rules = RouteProfile().also(plan::applyBrowserRules).rules
+        assertEquals(found - "com.android.chrome" - "com.opera.browser", plan.packages)
+        assertEquals(plan.packages, rules.first().package_name.toSet())
+        assertEquals(OutboundIds.DIRECT, rules.first().outbound_id)
+        assertEquals(setOf("com.chrome.beta"), rules.last().package_name.toSet())
+        assertEquals("reject", rules.last().action)
+        assertEquals("udp", rules.last().network)
+        assertEquals(listOf("443"), rules.last().port.toList())
+    }
+
+    @Test
     fun smartIncludesInstalledApprovedAppsAndBrowsers() {
         val plan = AlinkTrafficPlan.create(AlinkTrafficMode.AUTO, AlinkGlobalApps.packages + "example.browser",
             setOf("example.browser"), emptySet(), emptyList(),

@@ -2,12 +2,12 @@
 
 ## 0.10.22
 
-- Chrome включается в автоматическую маршрутизацию, даже если Android показывает только другой браузер. Для сайтов за VPN блокируется UDP/443 в Chrome, чтобы браузер мог повторить запрос по TCP.
+- ALink ищет установленные браузеры по обработчикам HTTP и HTTPS и системной категории браузера. Для популярных браузеров дополнительно сверяет имя пакета. Для сайтов за VPN блокируется UDP/443 в Chrome, чтобы браузер мог повторить запрос по TCP.
 - При новой установке включены автовыбор из «Универсальных», автоматическая маршрутизация и проверка пинга на экране «Серверы» раз в минуту.
 - Уведомление о состоянии VPN можно скрыть отдельно. Проверка обновлений запускается раз в час при наличии сети с учётом ограничений Android.
 - В статистике видна оценка входящего и исходящего трафика VPN по приложениям. Короткие соединения могут не попасть в замер.
 
-- Automatic routing includes Chrome even when Android only reports another browser. For VPN sites, Chrome UDP/443 is rejected to allow a TCP retry.
+- Automatic routing detects HTTP and HTTPS handlers and browser apps, with package fallbacks for common browsers. For VPN sites, Chrome UDP/443 is rejected to allow a TCP retry.
 - New installs use automatic selection from Universal, automatic routing and one-minute latency checks on Servers.
 - Manage the VPN status notification separately. Update checks run hourly when online, subject to Android scheduling.
 - Statistics now estimate VPN downloads and uploads by app. Short connections may be missed.

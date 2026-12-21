@@ -24,10 +24,20 @@ object AlinkRouting {
 
     @Suppress("DEPRECATION")
     fun installedBrowsers(installed: Set<String> = installedPackages()): Set<String> {
-        // No host: verified app links to individual sites must not make an app a browser.
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https:")).addCategory(Intent.CATEGORY_BROWSABLE)
-        val resolved = app.packageManager.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)
-            .mapTo(linkedSetOf()) { it.activityInfo.packageName }
+        // A default browser can hide the other handlers. Ask for all web handlers,
+        // without a host so that a verified link for just one site cannot match.
+        val manager = app.packageManager
+        val resolved = linkedSetOf<String>()
+        fun collect(intent: Intent) {
+            for (match in manager.queryIntentActivities(intent, PackageManager.MATCH_ALL)) {
+                val activity = match.activityInfo ?: continue
+                if (activity.exported && activity.enabled) resolved.add(activity.packageName)
+            }
+        }
+        for (scheme in listOf("https:", "http:")) {
+            collect(Intent(Intent.ACTION_VIEW, Uri.parse(scheme)).addCategory(Intent.CATEGORY_BROWSABLE))
+        }
+        collect(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_BROWSER))
         return browserSelection(resolved, installed)
     }
 

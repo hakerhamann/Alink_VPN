@@ -29,8 +29,17 @@ internal val chromePackages = setOf(
     "com.android.chrome", "com.chrome.beta", "com.chrome.dev", "com.chrome.canary",
 )
 
+// Fallback for OEM resolvers that still restrict generic queries. An explicit
+// exclusion is applied later, before building either the VPN or its domain rules.
+private val browserFallbacks = chromePackages + setOf(
+    "org.mozilla.firefox", "org.mozilla.firefox_beta", "org.mozilla.fenix", "org.mozilla.focus",
+    "com.android.browser", "org.chromium.chrome", "com.sec.android.app.sbrowser",
+    "com.yandex.browser", "com.microsoft.emmx", "com.brave.browser", "com.opera.browser",
+    "com.vivaldi.browser", "com.duckduckgo.mobile.android",
+)
+
 internal fun browserSelection(resolved: Set<String>, installed: Set<String>) =
-    (resolved + chromePackages + "org.mozilla.firefox").intersect(installed)
+    (resolved + browserFallbacks).intersect(installed)
 
 /** A delta from the built-in selection. Keep explicit choices even if an app is removed or defaults change. */
 internal object AlinkSmartOverrides {

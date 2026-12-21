@@ -2,6 +2,14 @@ package io.nekohasekai.sagernet.route
 
 /** Expected policy of a dual-exit profile. A classification is not proof of egress. */
 internal object BrowserSites {
+    // Narrow exceptions only. Never bypass a whole TLD, shared cloud, unknown SNI or IP.
+    val localServices = listOf(
+        "gosuslugi.ru", "mos.ru", "ozon.ru", "ozonusercontent.com", "wildberries.ru", "wb.ru",
+        "wbstatic.net", "wbbasket.net", "kinopoisk.ru", "kinopoisk.com", "yandex.ru", "ya.ru",
+        "yastatic.net", "vk.com", "vk.ru", "vkvideo.ru", "vkuseraudio.net", "userapi.com",
+        "vk-cdn.net", "rutube.ru", "rutube.video", "avito.ru", "avito.st", "dzen.ru", "dzeninfra.ru",
+        "sberbank.ru", "sber.ru", "tbank.ru", "tinkoff.ru", "alfabank.ru", "pochta.ru",
+    )
     val ru = listOf(
         "ru", "su", "xn--p1ai", "yastatic.net", "yandex.net", "yandex.com", "yandexcloud.net",
         "ozonusercontent.com", "ozon.com", "wbstatic.net", "wbbasket.net", "kinopoisk.com",

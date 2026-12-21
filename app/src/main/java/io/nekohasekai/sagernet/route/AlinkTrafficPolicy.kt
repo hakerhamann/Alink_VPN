@@ -31,8 +31,11 @@ internal val chromePackages = setOf(
 
 // Fallback for OEM resolvers that still restrict generic queries. An explicit
 // exclusion is applied later, before building either the VPN or its domain rules.
-private val browserFallbacks = chromePackages + setOf(
+private val splitPackages = chromePackages + setOf(
     "org.mozilla.firefox", "org.mozilla.firefox_beta", "org.mozilla.fenix", "org.mozilla.focus",
+)
+
+private val browserFallbacks = splitPackages + setOf(
     "com.android.browser", "org.chromium.chrome", "com.sec.android.app.sbrowser",
     "com.yandex.browser", "com.microsoft.emmx", "com.brave.browser", "com.opera.browser",
     "com.vivaldi.browser", "com.duckduckgo.mobile.android",
@@ -69,13 +72,22 @@ data class AlinkTrafficPlan(
 
     internal fun applyBrowserRules(route: RouteProfile) {
         if (browsers.isEmpty()) return
-        // In AUTO even Russian sites must enter the dual-exit VPN. The physical
-        // network may be abroad. Only the explicit legacy DOMAIN mode uses DIRECT.
-        route.rules.add(RouteRule().apply {
-            outbound_id = if (mode == AlinkTrafficMode.DOMAIN) OutboundIds.DIRECT else OutboundIds.PROXY
-            package_name.addAll(browsers.sorted())
-            domain_suffix.addAll(if (mode == AlinkTrafficMode.DOMAIN) browserDirectSuffixes else BrowserSites.ru)
-        })
+        // A per-package DIRECT rule must not become an unconditional DNS exception.
+        if (mode == AlinkTrafficMode.AUTO) {
+            val split = browsers.intersect(splitPackages)
+            if (split.isNotEmpty()) route.rules.add(RouteRule().apply {
+                outbound_id = OutboundIds.DIRECT
+                package_name.addAll(split.sorted())
+                domain_suffix.addAll(BrowserSites.localServices)
+            })
+        } else if (mode == AlinkTrafficMode.DOMAIN) {
+            route.rules.add(RouteRule().apply {
+                outbound_id = OutboundIds.DIRECT
+                package_name.addAll(browsers.sorted())
+                domain_suffix.addAll(browserDirectSuffixes)
+            })
+        }
+        // Everything else uses the dual-exit profile. The VPS has the complete GLOBAL list.
         val chrome = browsers.intersect(chromePackages)
         if (mode == AlinkTrafficMode.AUTO && chrome.isNotEmpty()) {
             route.rules.add(RouteRule().apply {

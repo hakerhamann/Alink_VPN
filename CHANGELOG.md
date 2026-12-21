@@ -2,8 +2,8 @@
 
 ## 0.10.23 · тестовая сборка / test build
 
-- В AUTO российские сайты и DNS остаются в туннеле. Обновляется набор приложений, добавлена проверка HTTPS. Выход зависит от правил сервера.
-- AUTO keeps Russian sites and DNS in the tunnel. Updated app discovery and added HTTPS checks. Exit selection depends on the server.
+- В AUTO Chrome и Firefox открывают выбранные российские сервисы напрямую. DNS и остальные сайты остаются в туннеле. Обновляется набор приложений, добавлена проверка HTTPS. Выход зависит от правил сервера.
+- AUTO bypasses the VPN for selected Russian services in Chrome and Firefox. DNS and other destinations stay in the tunnel. Updated app discovery and added HTTPS checks. Exit selection depends on the server.
 
 ## 0.10.22
 

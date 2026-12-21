@@ -38,7 +38,7 @@ class AlinkPolicyTest {
         assertEquals(browsers, auto.packages)
         val rules = RouteProfile().also(auto::applyBrowserRules).rules
         assertEquals(2, rules.size)
-        assertEquals(OutboundIds.PROXY, rules.first().outbound_id)
+        assertEquals(OutboundIds.DIRECT, rules.first().outbound_id)
         val reject = rules.last().toConfigJson(null)
         assertEquals("reject", reject.string("action"))
         assertEquals("udp", reject.string("network"))
@@ -66,8 +66,8 @@ class AlinkPolicyTest {
             listOf("-com.android.chrome", "-com.opera.browser"), installed)
         val rules = RouteProfile().also(plan::applyBrowserRules).rules
         assertEquals(found - "com.android.chrome" - "com.opera.browser", plan.packages)
-        assertEquals(plan.packages, rules.first().package_name.toSet())
-        assertEquals(OutboundIds.PROXY, rules.first().outbound_id)
+        assertEquals(setOf("com.chrome.beta", "org.mozilla.firefox"), rules.first().package_name.toSet())
+        assertEquals(OutboundIds.DIRECT, rules.first().outbound_id)
         assertEquals(setOf("com.chrome.beta"), rules.last().package_name.toSet())
         assertEquals("reject", rules.last().action)
         assertEquals("udp", rules.last().network)
@@ -122,7 +122,7 @@ class AlinkPolicyTest {
     }
 
     @Test
-    fun autoUsesProtectedDnsAndNoDirectBrowserFallback() {
+    fun autoProtectsDnsAndLimitsDirectToRecognisedLocalServices() {
         val plan = AlinkTrafficPlan.create(AlinkTrafficMode.AUTO, setOf("example.approved"),
             setOf("com.android.chrome"), emptySet(), emptyList(), setOf("example.approved", "com.android.chrome"))
         val route = RouteProfile().also(plan::applyBrowserRules)
@@ -151,9 +151,15 @@ class AlinkPolicyTest {
         assertEquals("dns-remote", dns.last().string("server"))
         assertFalse(dns.any { it.string("server") == "dns-direct" && it.array("domain_suffix").strings().any { s -> s in direct } })
         val rules = json.obj("route").array("rules").filterIsInstance<JsonObject>()
-        assertFalse(rules.any { it.string("outbound") == "direct" && it.contains("package_name") })
-        val split = rules.single { it.string("outbound") == "proxy" && it.contains("package_name") }
-        assertTrue("ru" in split.array("domain_suffix").strings())
+        val split = rules.single { it.string("outbound") == "direct" && it.contains("package_name") }
+        val exceptions = split.array("domain_suffix").strings()
+        assertTrue(exceptions.containsAll(listOf("kinopoisk.ru", "gosuslugi.ru", "ozon.ru", "vk.com")))
+        assertFalse(exceptions.any { it in setOf("ru", "su", "xn--p1ai", "yandexcloud.net") })
+        assertFalse(dns.any { it.string("server") == "dns-direct" &&
+            it.array("domain_suffix").strings().any { s -> s in exceptions } })
+        for (host in io.nekohasekai.sagernet.route.BrowserSites.global) {
+            assertFalse(exceptions.any { host == it || host.endsWith(".$it") || it.endsWith(".$host") })
+        }
         assertEquals(listOf("com.android.chrome"), split.array("package_name").strings())
         val chromeReject = rules.single { it.string("action") == "reject" &&
             it.array("package_name").strings() == listOf("com.android.chrome") }

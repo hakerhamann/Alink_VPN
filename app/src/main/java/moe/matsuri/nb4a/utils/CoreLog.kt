@@ -99,8 +99,11 @@ object CoreLog {
         return (if (kb <= 0) DEFAULT_SIZE_KB else kb.coerceIn(MIN_SIZE_KB, MAX_SIZE_KB)) * 1024L
     }
 
-    // "panic" keeps the file empty, the way the old "none" level did.
-    private fun enabled(): Boolean = logLevel != "panic"
+    // Even error messages may contain hostnames. Persist only with explicit verbose logging.
+    private fun enabled(): Boolean = when (logLevel) {
+        "debug", "trace" -> true
+        else -> false
+    }
 
     private fun stream(): FileOutputStream {
         stream?.let { return it }

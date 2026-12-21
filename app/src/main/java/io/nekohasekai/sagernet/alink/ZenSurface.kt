@@ -91,7 +91,7 @@ internal class ZenSurface(private val context: Context) {
 
     fun navigationSurface() = ZenTexture(sumi, ZenPalette.charcoal, density, false)
 
-    fun artwork(): View = ZenLandscape(context, dp(620), dp(24))
+    fun artwork(home: () -> Boolean): View = ZenLandscape(context, dp(620), dp(24), home)
 
     fun column() = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     fun row() = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
@@ -260,7 +260,8 @@ internal class ZenSurface(private val context: Context) {
     }
 }
 
-private class ZenLandscape(context: Context, private val maxWidth: Int, fadeHeight: Int) : View(context) {
+private class ZenLandscape(context: Context, private val maxWidth: Int, fadeHeight: Int, private val home: () -> Boolean) : View(context) {
+    private val winter by lazy { ZenWinter() }
     private val bitmap = BitmapFactory.decodeResource(resources, R.drawable.zen_fuji_header)
     private val art = BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
     private val fade = LinearGradient(0f, 0f, 0f, fadeHeight.toFloat(), Color.TRANSPARENT, Color.WHITE, Shader.TileMode.CLAMP)
@@ -283,6 +284,7 @@ private class ZenLandscape(context: Context, private val maxWidth: Int, fadeHeig
 
     override fun onDraw(canvas: Canvas) {
         canvas.drawRect(destination, paint)
+        if (home() && winterSeason(java.time.LocalDate.now())) winter.draw(canvas, destination)
     }
 }
 

@@ -33,4 +33,10 @@
     <string name="site_check">Ожидаемый выход %1$s. Проверяется только HTTPS, страна сайта не измерена.</string>
     <string name="check_failed">Проверка недоступна</string>
     <string name="ms_short">мс</string>
+    <string name="release_alerts">Новые версии</string>
+    <string name="release_alerts_hint">Уведомить о выходе версии и сообщить, когда проверенное обновление можно установить.</string>
+    <string name="release_alerts_paused">Чтобы получать уведомления, включите автопроверку в настройках обновлений.</string>
+    <string name="release_alerts_blocked">Android блокирует уведомления. Разрешите их в системных настройках.</string>
+    <string name="release_channel_settings">Канал обновлений Android</string>
+    <string name="updates_v24">Зимнее оформление главной страницы и уведомления о выходе и готовности обновления.</string>
 </resources>

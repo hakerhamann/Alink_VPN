@@ -11,6 +11,7 @@ import android.text.format.Formatter
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import io.nekohasekai.sagernet.R
+import io.nekohasekai.sagernet.database.DataStore
 
 /** The update channel: "available" (hourly check), download progress, install prompt and failures. */
 @SuppressLint("MissingPermission")
@@ -37,9 +38,8 @@ object UpdateNotifications {
             .setOnlyAlertOnce(true)
     }
 
-    private fun post(context: Context, id: Int, builder: NotificationCompat.Builder) {
-        runCatching { NotificationManagerCompat.from(context).notify(id, builder.build()) }
-    }
+    private fun post(context: Context, id: Int, builder: NotificationCompat.Builder) =
+        runCatching { NotificationManagerCompat.from(context).notify(id, builder.build()) }.isSuccess
 
     private fun activityIntent(context: Context) = PendingIntent.getActivity(
         context, 0, Intent(context, UpdateActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
@@ -53,9 +53,15 @@ object UpdateNotifications {
     )
 
     fun available(context: Context, offer: UpdateChecker.Offer, ready: Boolean) {
+        val notice = nextUpdateNotice(DataStore.updateAlerts && DataStore.updateCheckAuto,
+            offer.versionCode, ready, DataStore.lastUpdateNotice) ?: return
+        if (offer.versionCode == DataStore.updateSkippedVersionCode) return
+        val manager = context.getSystemService(NotificationManager::class.java)
+        if (!manager.areNotificationsEnabled() ||
+            manager.getNotificationChannel(CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE) return
         val builder = builder(context)
             .setSmallIcon(R.drawable.ic_baseline_update_24)
-            .setContentTitle(context.getString(R.string.update_notification_available, offer.versionName))
+            .setContentTitle(context.getString(if (ready) R.string.update_ready_title else R.string.update_notification_available, offer.versionName))
             .setContentText(context.getString(if (ready) R.string.update_ready_hint else R.string.update_notification_available_text))
             .setAutoCancel(true)
         if (ready) builder.setContentIntent(PendingIntent.getActivity(
@@ -68,7 +74,7 @@ object UpdateNotifications {
                 receiverIntent(context, UpdateReceiver.ACTION_SKIP, offer.versionCode)
             )
         }
-        post(context, ID_AVAILABLE, builder)
+        if (post(context, ID_AVAILABLE, builder)) DataStore.lastUpdateNotice = notice
     }
 
     fun progress(context: Context, offer: UpdateChecker.Offer, done: Long, total: Long) {

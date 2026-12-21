@@ -58,6 +58,8 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var alinkRecover by configurationStore.boolean("alink_recover") { true }
     var alinkIpv6 by configurationStore.boolean("alink_ipv6") { true }
     var alinkRemoteDns by configurationStore.string("alink_remote_dns")
+    var updateAlerts by configurationStore.boolean("alink_update_alerts") { true }
+    var lastUpdateNotice by configurationStore.string("alink_last_update_notice") { "" }
     var alinkUpdatePrefetch by configurationStore.boolean("alink_update_prefetch") { true }
     var alinkSelector by configurationStore.long("alink_selector")
     var alinkTrafficMode by configurationStore.string("alink_traffic_mode") { "FULL" }

@@ -87,6 +87,8 @@ object UpdateScheduler {
                 if (!DataStore.updateCheckAuto || offer.versionCode == DataStore.updateSkippedVersionCode) {
                     return Result.success()
                 }
+                // Announce a verified offer even if the subsequent download times out.
+                UpdateNotifications.available(applicationContext, offer, ready = false)
                 var ready = false
                 if (DataStore.alinkUpdatePrefetch && offer.installable) {
                     try {
@@ -98,7 +100,7 @@ object UpdateScheduler {
                         if (runAttemptCount < 2) return Result.retry()
                     }
                 }
-                if (DataStore.updateCheckAuto && offer.versionCode != DataStore.updateSkippedVersionCode) {
+                if (ready && DataStore.updateCheckAuto && offer.versionCode != DataStore.updateSkippedVersionCode) {
                     UpdateNotifications.available(applicationContext, offer, ready)
                 }
             }

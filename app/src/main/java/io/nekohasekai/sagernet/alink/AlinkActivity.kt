@@ -221,6 +221,7 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
         val traffic: AlinkTrafficMode = AlinkTrafficMode.FULL,
         val manual: Set<String> = emptySet(),
         val smartOverrides: List<String> = emptyList(),
+        val updateAlerts: Boolean = true,
         val autoUpdate: Boolean = false,
         val prefetchUpdate: Boolean = false,
         val customUpdate: Boolean = false,
@@ -448,6 +449,7 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
 
     override fun onResume() {
         super.onResume()
+        artwork.invalidate()
         if (page == Page.NOTIFICATIONS) redrawInPlace()
         updateTunnel()
     }
@@ -520,7 +522,7 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
         root.add(footer)
         shell = FrameLayout(this@AlinkActivity).apply {
             background = paper()
-            artwork = zen.artwork()
+            artwork = zen.artwork { page == Page.TUNNEL }
             addView(artwork, FrameLayout.LayoutParams(-1, zen.dp(180), Gravity.TOP))
             addView(root, FrameLayout.LayoutParams(-1, -1))
         }
@@ -564,6 +566,7 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
             fromSettings = true
         }
         page = target
+        artwork.invalidate()
         updateVisibleServerIds()
         if (page == Page.TUNNEL) fromSettings = false
         journalVisible.value = page == Page.JOURNAL
@@ -724,7 +727,22 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
         channel("connection-test", R.string.connection_test)
         if (BuildConfig.IN_APP_UPDATER) {
             UpdateNotifications.ensureChannel(activity)
-            channel(UpdateNotifications.CHANNEL, R.string.update_notification_channel)
+            val blocked = !allowed || manager.getNotificationChannel(UpdateNotifications.CHANNEL)?.importance ==
+                android.app.NotificationManager.IMPORTANCE_NONE
+            body.add(card(getString(R.string.release_alerts), getString(when {
+                blocked -> R.string.release_alerts_blocked
+                !preferences.autoUpdate -> R.string.release_alerts_paused
+                else -> R.string.release_alerts_hint
+            }), AlinkIcon.BELL, toggle = preferences.updateAlerts, enabled = !settingsLoading && !changing) {
+                savePreference {
+                    val enabled = !DataStore.updateAlerts
+                    DataStore.updateAlerts = enabled
+                    DataStore.lastUpdateNotice = ""
+                    if (!enabled) UpdateNotifications.cancelAvailable(activity)
+                    else if (DataStore.updateCheckAuto) UpdateScheduler.schedule(restart = true)
+                }
+            }, 10)
+            channel(UpdateNotifications.CHANNEL, R.string.release_channel_settings)
         }
     }
 
@@ -1995,6 +2013,7 @@ class AlinkActivity : AppCompatActivity(), SagerConnection.Callback {
                             traffic = trafficPlan.mode,
                             manual = DataStore.alinkManualPackages.toSet(),
                             smartOverrides = DataStore.alinkSmartOverrides,
+                            updateAlerts = DataStore.updateAlerts,
                             autoUpdate = DataStore.updateCheckAuto,
                             prefetchUpdate = DataStore.alinkUpdatePrefetch,
                             customUpdate = UpdateChecker.manifestEndpoint(DataStore.alinkUpdateUrl) != UpdateChecker.RELEASE_MANIFEST_URL,

@@ -37,7 +37,7 @@ class ShortsRoutingTest {
             val route = AlinkRouting.profile(profile, plan, "")
             val config = ConfigGenerator(ProfileProvider { profile },
                 GeneratorSettings(vpnMode = true, perAppEnabled = true, perAppBypass = false,
-                    perAppPackages = plan.packages.toList(), adblockEnable = blockAds, dnsFinalOut = "remote"),
+                    perAppPackages = plan.packages.toList(), adblockEnable = blockAds, dnsQueryTimeout = "5s", dnsFinalOut = "remote"),
                 routing = RoutingInput(route, RuleSetCatalog(emptyList()))).build(1)
             assertTrue(config.error.orEmpty(), config.ok)
             val json = requireNotNull(JsonInput.parseObjectOrNull(config.coreConfig))

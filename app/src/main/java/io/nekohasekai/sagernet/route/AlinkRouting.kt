@@ -57,6 +57,18 @@ object AlinkRouting {
 
     fun profile(outbound: Outbound, plan: AlinkTrafficPlan) = RouteProfile().apply {
         plan.applyBrowserRules(this)
+        // Diagnostic build only. Change one variable for the native YouTube client.
+        val youtube = "com.google.android.youtube"
+        if (outbound.type == "vless" && plan.mode == AlinkTrafficMode.AUTO && youtube in plan.packages) {
+            rules.add(RouteRule().apply {
+                action = "reject"
+                no_drop = true
+                package_name.add(youtube)
+                domain_suffix.addAll(listOf("googlevideo.com", "youtube.com", "youtubei.googleapis.com"))
+                network = "udp"
+                port.add("443")
+            })
+        }
         custom_dns = true
         val supplied = (outbound as? WireGuard)?.profileDns
             ?.joinToString(",") { address -> "udp://${if (':' in address) "[$address]" else address}" }

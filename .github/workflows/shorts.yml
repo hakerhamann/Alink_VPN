@@ -1,0 +1,53 @@
+name: Shorts diagnostic APK
+on:
+  push:
+    branches: [diagnostic/shorts-0.10.24]
+    paths: ['.github/workflows/shorts.yml']
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version: '1.27.4'
+          cache: false
+      - uses: gradle/actions/setup-gradle@7ca78c16c887dc6c5f36fd6d0cb0f5c23d940e69 # v6
+      - name: Install Android SDK
+        run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358'
+      - name: Check signing availability
+        env:
+          STORE: ${{ secrets.SIGNING_KEYSTORE_B64 }}
+        run: test -n "$STORE"
+      - run: bash scripts/build-core.sh
+      - run: bash gradlew :app:testOssReleaseUnitTest
+      - name: Assemble diagnostic APK
+        env:
+          SIGNING_KEYSTORE_B64: ${{ secrets.SIGNING_KEYSTORE_B64 }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: |
+          export UPDATE_SIGNER_SHA256="$(cat release/apk-signer.sha256)"
+          bash gradlew --no-daemon :app:assembleOssRelease
+          apk=$(find app/build/outputs/apk/oss/release -name '*arm64-v8a*.apk' -print -quit)
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk" | grep -iF "certificate SHA-256 digest: $UPDATE_SIGNER_SHA256"
+          cp "$apk" shorts-test.apk
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: shorts-arm64
+          path: shorts-test.apk
+          retention-days: 1
+      - name: Upload unit test results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: unit-test-results
+          path: app/build/test-results/testOssReleaseUnitTest/*.xml

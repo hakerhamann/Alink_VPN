@@ -39,4 +39,5 @@
     <string name="release_alerts_blocked">Android блокирует уведомления. Разрешите их в системных настройках.</string>
     <string name="release_channel_settings">Канал обновлений Android</string>
     <string name="updates_v24">Зимнее оформление главной страницы и уведомления о выходе и готовности обновления.</string>
+    <string name="updates_v25">Экспериментальный переход YouTube на TCP для ускорения запуска видео и Shorts в режиме AUTO с VLESS.</string>
 </resources>

@@ -78,8 +78,8 @@ class ProtocolUsageTest {
 
     @Test fun stableReleaseCatalogIsChronologicalAndUnique() {
         val versions = ZenUpdateHistory.releases
-        assertEquals("0.10.23", versions.first().version)
-        assertEquals("2026-12-21T14:43:47Z", versions.first().published)
+        assertEquals("0.10.24", versions.first().version)
+        assertEquals("2026-12-21T21:24:08Z", versions.first().published)
         assertEquals(versions.size, versions.distinctBy { it.version }.size)
         assertTrue(versions.zipWithNext().all { (a, b) -> Instant.parse(a.published) > Instant.parse(b.published) })
     }

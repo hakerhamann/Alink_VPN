@@ -55,14 +55,26 @@ object AlinkRouting {
         )
     }
 
-    fun profile(outbound: Outbound, plan: AlinkTrafficPlan) = RouteProfile().apply {
+    fun profile(outbound: Outbound, plan: AlinkTrafficPlan, remoteDns: String = DataStore.alinkRemoteDns) = RouteProfile().apply {
         plan.applyBrowserRules(this)
+        // Limit this experiment to the native YouTube UID on a VLESS profile.
+        val youtube = "com.google.android.youtube"
+        if (outbound.type == "vless" && plan.mode == AlinkTrafficMode.AUTO && youtube in plan.packages) {
+            rules.add(RouteRule().apply {
+                action = "reject"
+                no_drop = true
+                package_name.add(youtube)
+                domain_suffix.addAll(listOf("googlevideo.com", "youtube.com", "youtubei.googleapis.com"))
+                network = "udp"
+                port.add("443")
+            })
+        }
         custom_dns = true
         val supplied = (outbound as? WireGuard)?.profileDns
             ?.joinToString(",") { address -> "udp://${if (':' in address) "[$address]" else address}" }
             ?.takeIf { it.isNotEmpty() && DnsServers.dnsAddressListProblem(it).isEmpty() }
         dns = AlinkRouting.dns.copy(
-            remoteDns = DataStore.alinkRemoteDns.ifBlank { supplied ?: AlinkRouting.dns.remoteDns },
+            remoteDns = remoteDns.ifBlank { supplied ?: AlinkRouting.dns.remoteDns },
             dnsFinalOut = "remote",
         )
     }

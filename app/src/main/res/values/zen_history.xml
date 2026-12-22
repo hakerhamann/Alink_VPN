@@ -39,4 +39,5 @@
     <string name="release_alerts_blocked">Android is blocking alerts. Allow notifications in system settings.</string>
     <string name="release_channel_settings">Android update channel</string>
     <string name="updates_v24">Winter home screen and alerts for new releases and verified downloads.</string>
+    <string name="updates_v25">Experimental TCP fallback for YouTube video and Shorts startup in AUTO with VLESS.</string>
 </resources>

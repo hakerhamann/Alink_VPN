@@ -6,8 +6,11 @@ ref="$(sed -n 's/^THRONE_CORE_REF=//p' "$project/nb4a.properties")"
 [[ "$ref" =~ ^[[:xdigit:]]{40}$ ]]
 go version | grep -q 'go1\.27\.4 '
 : "${ANDROID_HOME:?Set ANDROID_HOME to Android SDK}"
-export ANDROID_NDK_HOME="${ANDROID_NDK_HOME:-$ANDROID_HOME/ndk/28.2.13676358}"
+export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
+export ANDROID_NDK_ROOT="$ANDROID_NDK_HOME"
+export ANDROID_NDK="$ANDROID_NDK_HOME"
 test -d "$ANDROID_NDK_HOME"
+echo "Android NDK: $ANDROID_NDK_HOME"
 
 scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT

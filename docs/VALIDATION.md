@@ -1,3 +1,7 @@
+# 0.10.25 — эксперимент YouTube Shorts
+
+Проверить YouTubeFallbackTest и итоговый маршрут на Android. На Samsung Galaxy S22 Ultra сравнить 0.10.24 и 0.10.25 в AUTO на том же профиле VLESS TCP TLS. Проверить совпадение пакета и домена, отказ UDP/443, последующий TCP и время первого кадра. Физический тест ожидается.
+
 # MASQUE CONNECT-IP
 
 ## Проверки

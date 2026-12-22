@@ -57,6 +57,7 @@ object AlinkRouting {
 
     fun profile(outbound: Outbound, plan: AlinkTrafficPlan) = RouteProfile().apply {
         plan.applyBrowserRules(this)
+        youtubeFallback(outbound.type, plan.mode, plan.packages.toSet())?.let { rules.add(it) }
         custom_dns = true
         val supplied = (outbound as? WireGuard)?.profileDns
             ?.joinToString(",") { address -> "udp://${if (':' in address) "[$address]" else address}" }
@@ -65,6 +66,21 @@ object AlinkRouting {
             remoteDns = DataStore.alinkRemoteDns.ifBlank { supplied ?: AlinkRouting.dns.remoteDns },
             dnsFinalOut = "remote",
         )
+    }
+
+    internal fun youtubeFallback(type: String, mode: AlinkTrafficMode, packages: Set<String>): RouteRule? {
+        val youtube = "com.google.android.youtube"
+        if (type == "vless" && mode == AlinkTrafficMode.AUTO && youtube in packages) {
+            return RouteRule().apply {
+                action = "reject"
+                no_drop = true
+                package_name.add(youtube)
+                domain_suffix.addAll(listOf("googlevideo.com", "youtube.com", "youtubei.googleapis.com"))
+                network = "udp"
+                port.add("443")
+            }
+        }
+        return null
     }
 
     fun canTunnel(outbound: Outbound): Boolean =
